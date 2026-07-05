@@ -1,5 +1,7 @@
 # 🖐️ gesture-canvas — a hand-driven particle scene with a schema-verified LLM scene director
 
+[![tests](https://github.com/milanshaji1/gesture-canvas/actions/workflows/test.yml/badge.svg)](https://github.com/milanshaji1/gesture-canvas/actions/workflows/test.yml)
+
 **A natural-language-to-parameter interface where an LLM's output is
 schema-validated and rejected before it is applied to a running system** —
 demonstrated in a real-time generative graphics environment. Built in
