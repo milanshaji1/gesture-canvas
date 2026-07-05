@@ -1,0 +1,158 @@
+"""The scene director: Claude call + validation gate + one repair round.
+
+Flow (mirrors GridPulse's brief pipeline): ask -> validate -> if rejected,
+show the model exactly which checks failed and let it retry ONCE -> if still
+invalid, block. The caller only ever receives either a fully validated
+parameter dict or a typed error - never raw model text.
+
+Uses the REST Messages API via `requests` (not the anthropic SDK) so the
+identical code path runs inside TouchDesigner's embedded Python, which
+bundles requests but nothing else.
+"""
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass, field
+
+import requests
+
+from scenedirector.config import API_URL, API_VERSION, MODEL, PRICING, load_api_key
+from scenedirector.schema import DEFAULTS, REFUSAL_KEY, prompt_schema_block
+from scenedirector.validate import ValidationResult, failure_report, validate_directive
+
+SYSTEM_PROMPT = f"""\
+You translate a user's natural-language direction for a live particle canvas
+into scene parameters. Respond with ONLY a JSON object - no prose, no
+markdown fences.
+
+Allowed parameters (a validator rejects anything else):
+{prompt_schema_block()}
+
+Rules:
+- Include ONLY the parameters the user's direction actually changes.
+- Clamp any requested value into its allowed range.
+- Resolve relative requests ("faster", "double it", "dimmer") against the
+  CURRENT STATE provided with the request.
+- If the direction is unrelated to this visual scene, respond with exactly
+  {{"{REFUSAL_KEY}": "<short reason>"}} and change nothing.
+"""
+
+MAX_REPAIR_ROUNDS = 1
+
+
+@dataclass
+class UsageTracker:
+    """Accumulates tokens, cost, and latency across director calls."""
+
+    model: str = MODEL
+    input_tokens: int = 0
+    output_tokens: int = 0
+    n_calls: int = 0
+    latency_s: float = 0.0
+
+    def create(self, system: str, messages: list, max_tokens: int = 500) -> dict:
+        api_key = load_api_key()
+        if not api_key:
+            raise SystemExit(
+                "ANTHROPIC_API_KEY is not set. Export it or put it in the repo "
+                ".env file (see .env.example) - get a key at "
+                "https://console.anthropic.com"
+            )
+        start = time.monotonic()
+        response = requests.post(
+            API_URL,
+            headers={
+                "x-api-key": api_key,
+                "anthropic-version": API_VERSION,
+                "content-type": "application/json",
+            },
+            json={
+                "model": self.model,
+                "max_tokens": max_tokens,
+                "system": system,
+                "messages": messages,
+            },
+            timeout=30,
+        )
+        self.latency_s += time.monotonic() - start
+        response.raise_for_status()
+        data = response.json()
+        self.n_calls += 1
+        self.input_tokens += data["usage"]["input_tokens"]
+        self.output_tokens += data["usage"]["output_tokens"]
+        return data
+
+    @property
+    def cost_usd(self) -> float:
+        in_rate, out_rate = PRICING.get(self.model, (5.00, 25.00))
+        return (self.input_tokens * in_rate + self.output_tokens * out_rate) / 1e6
+
+    def summary(self) -> dict:
+        return {
+            "model": self.model,
+            "n_calls": self.n_calls,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cost_usd": round(self.cost_usd, 5),
+            "latency_s": round(self.latency_s, 2),
+        }
+
+
+@dataclass
+class DirectorResult:
+    ok: bool = False
+    refused: bool = False
+    params: dict = field(default_factory=dict)
+    error: str | None = None
+    raw: str = ""
+    usage: dict = field(default_factory=dict)
+
+
+def _response_text(data: dict) -> str:
+    return "".join(
+        block["text"] for block in data.get("content", []) if block["type"] == "text"
+    ).strip()
+
+
+def direct(
+    text: str,
+    current: dict | None = None,
+    tracker: UsageTracker | None = None,
+) -> DirectorResult:
+    """Turn a natural-language direction into validated scene parameters."""
+    tracker = tracker or UsageTracker()
+    state = json.dumps(current if current is not None else DEFAULTS)
+    messages = [
+        {"role": "user", "content": f"CURRENT STATE: {state}\n\nDIRECTION: {text}"}
+    ]
+
+    raw, validation = "", ValidationResult(error="no attempt made")
+    for attempt in range(1 + MAX_REPAIR_ROUNDS):
+        try:
+            data = tracker.create(system=SYSTEM_PROMPT, messages=messages)
+        except requests.RequestException as e:
+            return DirectorResult(error=f"API error: {e}", usage=tracker.summary())
+        raw = _response_text(data)
+        validation = validate_directive(raw)
+        if validation.ok or validation.refused:
+            break
+        if attempt < MAX_REPAIR_ROUNDS:
+            messages.append({"role": "assistant", "content": raw})
+            messages.append({
+                "role": "user",
+                "content": (
+                    "Your JSON failed validation:\n"
+                    f"{failure_report(validation)}\n"
+                    "Respond again with ONLY a corrected JSON object."
+                ),
+            })
+
+    return DirectorResult(
+        ok=validation.ok,
+        refused=validation.refused,
+        params=validation.params,
+        error=validation.error,
+        raw=raw,
+        usage=tracker.summary(),
+    )

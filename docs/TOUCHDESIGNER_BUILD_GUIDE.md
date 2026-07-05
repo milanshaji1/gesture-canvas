@@ -1,0 +1,255 @@
+# TouchDesigner build guide
+
+The Python side of this repo (director, validator, evals) is finished and
+testable without TouchDesigner. This guide is the hands-on track: what to
+build in the TD GUI, in what order, and why that order. It assumes zero
+TouchDesigner experience.
+
+**The one rule: one new concept per session, and a visible checkpoint after
+each.** If a step is fighting you, stop and re-read its "if stuck" note —
+don't skip ahead. Re-read [SCOPE.md](../SCOPE.md) whenever you feel the pull
+to add rings/second hands/text labels.
+
+---
+
+## 0. Install (one session)
+
+1. **TouchDesigner**: download from [derivative.ca](https://derivative.ca/download)
+   — the free **Non-Commercial** license is fine (1280×1280 output cap, which
+   is plenty for a demo video). Install, launch once, create the license via
+   the dialog.
+2. **MediaPipe plugin**: download the latest release zip from
+   [github.com/torinmb/mediapipe-touchdesigner](https://github.com/torinmb/mediapipe-touchdesigner/releases)
+   (GPU-accelerated, runs on macOS, no pip installs needed). Unzip it
+   somewhere permanent — it contains `.tox` components you drag into projects,
+   plus a demo project. Open the demo `.toe`, allow **camera access** when
+   macOS asks (System Settings → Privacy & Security → Camera → TouchDesigner
+   if the prompt doesn't appear), select your webcam in the MediaPipe
+   component's parameters, and confirm you can see hand landmarks drawn over
+   your video. **Don't build anything today.** Poke at the demo, then close it.
+3. Save your own empty project as `td/gesture_canvas.toe` inside this repo.
+
+## 1. Day-0 warm-up: TD without any plugin (~1-2 hours)
+
+Goal: learn TouchDesigner's one load-bearing idea — **CHOP channels drive
+operator parameters** — with zero external moving parts.
+
+1. New project. Delete the default operators (select, `Delete`).
+2. Press `Tab` (or double-click the canvas) to open the operator browser.
+   Notice the families: **TOP** = images/textures, **CHOP** = channels of
+   numbers, **DAT** = tables/text, **COMP** = containers. Data flows left →
+   right through wires.
+3. Create an **LFO CHOP** (a slow sine wave). Set Frequency to `0.2`.
+4. Create a **Circle TOP**.
+5. Now the key move — reference the CHOP from a parameter: on the Circle
+   TOP's parameter page, click the **Radius X** field, and type an
+   expression: `op('lfo1')['chan1'] * 0.3 + 0.4`
+   (click the small `+` / expression toggle on the parameter if it treats
+   your text as a number).
+6. The circle now breathes. **That's the whole paradigm** — everything else
+   in this build is "get a number into a CHOP, reference it from a
+   parameter."
+7. Optional: swap the LFO for an **Audio Device In CHOP** → **Analyze CHOP**
+   (RMS) and make the circle react to a clap.
+
+**Checkpoint 0 done when:** a shape on screen moves on its own via a CHOP
+reference you typed.
+
+## 2. Checkpoint 1: your hand moves a shape (one session)
+
+1. In `gesture_canvas.toe`, drag the MediaPipe `.tox` from the plugin folder
+   into your network. In its parameters: select your webcam, enable **hand
+   tracking** (disable face/pose — cheaper), and find its **hand landmarks
+   CHOP output** (wire its outputs to a **Null CHOP** and look at the channel
+   names — use the middle-click info popup or an **Info DAT** if unsure;
+   channel naming varies between plugin versions, so *look* rather than
+   guess).
+2. MediaPipe hands have 21 landmarks; **landmark 8 = index fingertip,
+   landmark 4 = thumb tip**. Use a **Select CHOP** to pull just the index
+   fingertip's x and y channels out of the landmark CHOP.
+3. Landmark coordinates come out 0-1 (image space). Use a **Math CHOP**
+   (Range page: From Range 0-1 → To Range, e.g. -0.5 to 0.5) to remap into
+   TOP-translate space.
+4. Circle TOP → **Transform TOP** (or just use the Circle's Center
+   parameters) with Translate X/Y referencing your remapped channels:
+   `op('null_hand')['tx']` style, same move as the warm-up.
+5. Mirror problem: webcam x is flipped — if moving right moves the shape
+   left, negate in the Math CHOP.
+
+**Checkpoint 1 done when:** the shape follows your index finger smoothly.
+If tracking stutters, add a **Filter CHOP** (Lag ~0.1s) after the Select.
+
+**If stuck:** the plugin repo's wiki and the
+[Hand Tracking Master Class](https://derivative.ca/community-post/tutorial/hand-tracking-master-class-touchdesigner-mediapipe/71352)
+tutorial cover exactly this wiring on camera.
+
+## 3. Checkpoint 2: pinch triggers a change (one session)
+
+1. Compute pinch distance: Select CHOP for thumb-tip (4) and index-tip (8)
+   x/y → **Math CHOP** or a small **Expression CHOP**:
+   `math.hypot(op('sel')['x4']-op('sel')['x8'], op('sel')['y4']-op('sel')['y8'])`
+   — or follow the plugin's own
+   [Finger Pinch Dial tutorial](https://derivative.ca/community-post/tutorial/mediapipe-finger-pinch-dial-controller/74152),
+   which ships this pre-built.
+2. **Logic CHOP** after it: "Off When Outside Bounds", bound set so the
+   channel goes 1 when distance < ~0.05. Tune the threshold live while
+   pinching — watch the channel.
+3. Make the pinch *do* something visible and dumb: reference the logic
+   channel in the Circle's color (`1 - op('logic1')['chan1']*0.8` in the
+   green/blue fields → flashes red on pinch). Resist making it pretty.
+
+**Checkpoint 2 done when:** pinching reliably flips the visual state, ~10
+times in a row, both slow and fast pinches.
+
+## 4. Checkpoint 3: particles at the pinch point (1-2 sessions)
+
+The first genuinely hard TD session — particle networks involve either the
+Palette's prebuilt component or feedback loops. Two routes, try in order:
+
+- **Route A (prebuilt):** open the **Palette** (`Alt+L` / dialog menu) and
+  look for **particlesGpu**. Drag it in, find its emitter-position and
+  emission-rate parameters, and reference your fingertip x/y and pinch
+  channels — pinch = emission burst at the fingertip. This is the fastest
+  path to "sparks at my fingers."
+- **Route B (classic feedback trail, if particlesGpu fights you):** your
+  moving Circle TOP → **Composite TOP** ← **Feedback TOP** (loop back from a
+  **Level TOP** that slightly darkens each frame). Result: glowing trails
+  behind your fingertip; pinch can spike the Level's brightness. Not "real"
+  particles but reads beautifully on video and teaches the feedback concept.
+
+Also this session, add the two **scene-state operators** the Claude bridge
+will write into (do it now so the network already references them):
+
+1. **Constant CHOP**, rename to `scene_params`, 5 channels named via its
+   parameter page: `r g b speed density`, defaults `1 1 1 1 0.5`.
+2. **Text DAT**, rename to `scene_mode`, content `calm`.
+3. Reference them everywhere it makes sense: particle color from
+   `op('scene_params')['r']` etc., emission rate multiplied by
+   `['density']`, speeds multiplied by `['speed']`.
+
+**Checkpoint 3 done when:** pinch bursts particles at the fingertip AND
+manually changing `scene_params` values visibly changes the scene (that
+second part proves the bridge will work before Claude is involved).
+
+## 5. Phase A retrospective
+
+Record a 15-second phone-quality clip of checkpoints 1-3 working — insurance
+footage and a progress marker. Add a dated entry to the build log below.
+
+## 6. Wiring in the Claude director (one session)
+
+Prereqs: `make test` passes in this repo; `.env` contains your
+`ANTHROPIC_API_KEY` (copy `.env.example`); `make try TEXT="make it blue"`
+returns validated JSON from the terminal. **Do not proceed until the CLI
+works** — it isolates "Claude problems" from "TD problems."
+
+1. Create a **Text DAT**, rename to `claude_director`, paste in the contents
+   of [`td_bridge/td_text_dat_snippet.py`](../td_bridge/td_text_dat_snippet.py).
+2. Edit `REPO` at the top if your repo path differs, and the two `op()` paths
+   if your scene-state operators live somewhere other than `/project1`.
+3. Right-click the DAT → **Run Script** (compiles the module). Then open the
+   **Textport** (`Alt+T`) and run:
+   `op('claude_director').module.run_directive("make it blue and slow")`
+4. Expected: 1-2s pause, then `applied: {...}` in the textport and the scene
+   turns blue and slows — because the snippet wrote into `scene_params`,
+   which your network already references.
+5. Prove the gate on camera-able ground: run
+   `op('claude_director').module.run_directive("write me a haiku")`
+   → `refused: ...`, scene untouched.
+6. Iteration gotcha: TD caches Python imports. After editing files in
+   `src/scenedirector/`, either restart TD or run
+   `import importlib, scenedirector.director; importlib.reload(scenedirector.director)`
+   in the textport.
+7. Optional UI polish (only after 3-5 work): a **Field COMP** for typed
+   input + a **Button COMP** whose callback calls `run_directive(...)`. The
+   textport version is already demo-able.
+
+**Phase B done when:** a typed phrase changes the live scene, and an
+off-topic phrase is visibly refused without touching it.
+
+## 7. Optional: session logging + verified recap
+
+1. **CHOP Execute DAT** watching the pinch logic channel; in `onOffToOn`:
+   `op('claude_director').module.log_pinch()`.
+2. Directives are already logged by `run_directive`.
+3. After a session: `make try` equivalent for recaps —
+   `.venv/bin/python -m scenedirector.cli --recap reports/session_logs/session_<date>.jsonl`
+   → a recap whose every number was verified against the log (or a blocked
+   one, which is also worth screenshotting for the README).
+
+## 8. Recording checklist
+
+- Script the 30-60s video to narrate the build's own arc: (1) hand moves the
+  scene → (2) pinch bursts particles → (3) typed "burst mode, golden sparks"
+  visibly restyles it → (4) **show a refusal/rejection on screen** — the gate
+  is the differentiator, put it in the video.
+- QuickTime screen recording (or OBS) + webcam PiP if possible so viewers see
+  hands and screen together.
+- Open the **Performance Monitor** (`Alt+Y`) once while recording and note
+  the FPS — that's the measured frame-rate number for RESUME_BULLETS.md.
+- Save as `media/demo.mp4` (keep < ~50 MB in the repo; host on YouTube/Drive
+  and link from the README if bigger).
+- Then run `make eval` once more and fill README "Results" +
+  RESUME_BULLETS.md placeholders from `eval/results.json`.
+
+---
+
+## Build log (append as you go — war stories make the README credible)
+
+- **2026-07-05** — repo scaffolded: scenedirector package (director,
+  validator, recap, session log, CLI), 18-phrase eval set, tests, this guide.
+  No TouchDesigner work yet.
+- **2026-07-05 (later)** — the network is built *programmatically* instead of
+  by hand: `td/build_network.py` constructs the whole graph (scene state,
+  trails render chain, MediaPipe load, hand wiring) via the Textport, with
+  every step logged to `td/build_log.txt` and verified by pixel sampling.
+  Saved as `td/gesture_canvas.toe`. War stories worth keeping:
+  (1) TD wires only connect siblings — a cross-COMP `connect()` fails
+  *silently*; reaching into `hand_tracking/h1/out1` needs the Select CHOP's
+  path-based `chop` parameter. (2) `Connector.connect()` rejects COMP-to-COMP
+  arguments in 2025.32820; the plugin's data flows internally anyway, so the
+  COMP wire was unnecessary. (3) Landmark channels are named
+  `h1:index_finger_tip:x`, not indexed. (4) With no hand in frame the plugin
+  outputs zero channels — every expression needs an `or 0` guard or the
+  render chain stops cooking. (5) A camera that "works" at 128×128 black
+  means macOS never granted TouchDesigner camera permission.
+- **2026-07-05 (live verification)** — camera permission granted, full loop
+  verified with a real hand: skeleton overlay tracking, landmark data
+  reaching the canvas (`raw_ix=0.342, tx=0.158, pinch=1.0`), dot following
+  the hand with pinch inflating it. The last bug was the best one: every
+  `Connector.connect()` permutation failed until the *types* matched —
+  hand_tracking's one input is an **inDAT**, and MediaPipe's output 0 is the
+  realTime CHOP; the correct source is its `hands` **outDAT** (connector
+  index 2). The "Invalid arguments" error was TD saying "you're wiring a
+  CHOP to a DAT input", just not in those words. Meanwhile the skeleton
+  overlay draws inside the MediaPipe COMP regardless — so "overlay works,
+  data dead" specifically means the model tox wire is missing/wrong.
+  Tuning note: pinch threshold 0.06 reads a relaxed hand as pinched —
+  re-run `wire_hands(pinch_thresh=0.04)` or lower to require a tighter pinch.
+- **2026-07-05 (scripted control + calibration).** Added an HTTP scripting
+  bridge (a WebServer-DAT component on port 9981) so the network can be
+  built, probed, and tuned from outside the GUI — every change scripted and
+  verifiable instead of click-driven. Two load-bearing lessons:
+  (1) **Remote-exec namespaces are stripped** — operator type globals
+  (`trailCHOP`, `executeDAT`, `absTime`) are NOT defined outside the
+  Textport; prefix with `td.` (`td.trailCHOP`, `td.absTime`).
+  (2) **TD lazy-cooks**: with no viewer pulling the render chain,
+  `pinch_dist` froze (last cooked 100k+ frames ago) and a Trail CHOP
+  recorded a flat line. Fix for headless sampling: an Execute DAT
+  `onFrameStart` that *reads* `pinch_dist` each frame forces it to cook. In
+  the real demo the open `out_final` viewer keeps everything live, so this
+  only bites when sampling with no viewer up.
+  Pinch calibration (1,847 real frames recorded per-frame): pinch cluster
+  0.017-0.06, open cluster 0.36-0.45. Threshold set to bounds **(0.005, 0.11)**
+  — the 0.005 floor rejects the no-hand case (landmarks read exactly 0.0).
+  Validated 531/531 pinch frames trigger, 0/805 open, 0/4598 no-hand.
+- **2026-07-06 (composite + circle geometry).** The effect now composites
+  over the dimmed live webcam (`cam_bg` + `comp_final`), the circle tracks
+  the pinch *midpoint* ((index+thumb)/2) with a live-tunable `calib`
+  constant (offset+scale per axis), its size follows the hand opening
+  (`dist_clamp` -> `circle_size` remap), and it disappears entirely when no
+  hand is tracked (`hand_on` gate zeroes the radius). Geometry lesson,
+  settled empirically by pixel-measuring a test circle: **Circle TOP center
+  units are offsets from center (+-0.5), not 0..1, and equal radius values
+  already render a true circle (254x254px measured)** — adding a 16:9
+  aspect factor is what *creates* an oval.

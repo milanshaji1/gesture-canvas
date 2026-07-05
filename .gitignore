@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.env
+.DS_Store
+
+# TouchDesigner autosaves and crash files
+Backup/
+CrashAutoSave*.toe
+*.toe.bak
+
+# third-party plugin download (170+ MB; see docs guide for the release URL)
+td/plugins/
+td/build_log.txt
+
+# .toe files are build artifacts - td/build_network.py reconstructs the
+# network from scratch (they also embed the 170MB plugin, far over GitHub's
+# 100MB file limit)
+*.toe
+
+# personal prep docs - keep local only
+RESUME_BULLETS.md
