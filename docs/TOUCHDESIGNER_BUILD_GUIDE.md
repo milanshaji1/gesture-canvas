@@ -1,14 +1,36 @@
 # TouchDesigner build guide
 
 The Python side of this repo (director, validator, evals) is finished and
-testable without TouchDesigner. This guide is the hands-on track: what to
-build in the TD GUI, in what order, and why that order. It assumes zero
-TouchDesigner experience.
+testable without TouchDesigner. This guide is the hands-on track for the TD
+side.
 
-**The one rule: one new concept per session, and a visible checkpoint after
-each.** If a step is fighting you, stop and re-read its "if stuck" note —
-don't skip ahead. Re-read [SCOPE.md](../SCOPE.md) whenever you feel the pull
-to add rings/second hands/text labels.
+## The network is code, not clicks
+
+The whole TouchDesigner graph is built from one reproducible script rather
+than assembled by hand, and a verification script asserts it is correct —
+the network's equivalent of a test suite. From TD's Textport (Dialogs →
+Textport and DATs):
+
+```python
+exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/build_network.py').read())
+build_all()        # clean rebuild of every operator, saves the .toe
+exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/verify_network.py').read())
+# -> "=== verify_network: 40/40 checks pass ==="
+```
+
+- **[td/build_network.py](../td/build_network.py)** — the source of truth.
+  `build_all()` runs `build_state → load_mediapipe → build_tracking →
+  build_render → build_composite`, is idempotent (replaces existing ops,
+  reuses the heavy plugin), and strips superseded ops each run. The saved
+  `.toe` is a build artifact and is gitignored (it embeds the 170 MB plugin).
+- **[td/verify_network.py](../td/verify_network.py)** — 40 assertions: every
+  expected op exists, nothing has cook errors, the derived channels exist,
+  every driven parameter evaluates to a number, and the render produces
+  pixels. Re-run it after any change.
+
+The rest of this guide explains what each part *does* and how to build it by
+hand if you prefer to learn the tool that way. Re-read [SCOPE.md](../SCOPE.md)
+whenever you feel the pull to add rings/second hands/text labels.
 
 ---
 
