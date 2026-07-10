@@ -13,16 +13,25 @@
 # Network overview (all inside /project1):
 #
 #   TRACKING   MediaPipe + hand_tracking  third-party plugin (webcam -> landmarks)
-#              sel_index, sel_thumb       fingertip x,y (path-based selects)
+#              sel_index, sel_thumb       hand 1 fingertips (path-based selects)
 #              pinch_delta -> pinch_dist  thumb-index distance
 #              pinch_on -> pinch_name     calibrated pinch trigger -> gesture_state
-#              pinch_mid -> pinch_pos     pinch midpoint 'px','py' (circle anchor)
+#              pinch_mid -> pinch_pos     pinch midpoint 'px','py' (emitter anchor)
 #              dist_clamp -> circle_size  hand aperture -> circle radius
-#              hand_on                    1 while a hand is tracked, else 0
-#   STATE      scene_params, scene_mode   the language director writes here
-#              claude_director            Text DAT holding td_bridge snippet
-#              calib                      position calibration (offset + scale)
-#   RENDER     dot -> fb/decay/swirl/comp circle + feedback trails
+#              aperture01                 hand aperture 0..1 (particle birth rate)
+#              hand_on                    1 while hand 1 is tracked, else 0
+#              sel_*2 / pinch_pos2 /      hand 2 mirror of the above
+#                hand2_on
+#              span_* -> span_norm        two-hand distance 0..1 (zooms the fx)
+#              gesture_exec/gesture_name  unit-tested landmark gesture classifier
+#                                         (open_palm/fist/peace switch the mode)
+#   STATE      scene_params, scene_mode   gestures AND the language director
+#              claude_director            write into the same interface
+#              calib                      position calibration (offset + scale +
+#                                         particle world mapping)
+#   RENDER     dot -> fb/decay/swirl/comp circle cursor + feedback trails
+#              particles (particlesGpu)   GPU sparks from the pinch midpoint
+#              fx -> zoom                 trails+particles, two-hand span zoom
 #              cam_bg -> comp_final       composited over the dimmed live webcam
 #              out_final                  final output
 
@@ -53,6 +62,14 @@ PINCH_FLOOR, PINCH_THRESH = 0.005, 0.11
 # Circle size mapping: clamp hand aperture to [pinched, open], remap to radius.
 DIST_SPAN = (0.02, 0.40)
 SIZE_SPAN = (0.015, 0.06)
+
+# Stock GPU particle system shipped with TouchDesigner (palette component).
+PARTICLES_TOX = ('/Applications/TouchDesigner.app/Contents/Resources/tfs/'
+                 'Samples/Palette/Tools/particlesGpu.tox')
+
+# Two-hand span (distance between the two pinch midpoints, image space)
+# remapped to 0..1 and used to zoom the effect layer.
+SPAN_CLAMP = (0.15, 0.85)
 
 # Superseded ops from earlier iterations, removed on every build.
 LEGACY = ('hand_default', 'hand_pos', 'gesture_default', 'sel_hand',
@@ -89,6 +106,18 @@ def mk(optype, name, x=0, y=0):
     return node
 
 
+def set_menu(par, *candidates):
+    """Set a menu parameter to the first candidate token it actually has.
+    TD ignores invalid menu tokens SILENTLY, so guessing is not an option."""
+    names = list(par.menuNames)
+    for cand in candidates:
+        if cand in names:
+            par.val = cand
+            return cand
+    log(f'set_menu: none of {candidates} in {par.owner}.{par.name} {names}')
+    return None
+
+
 @logged
 def build_state():
     """Scene state: the interface the language director writes into."""
@@ -105,11 +134,13 @@ def build_state():
     director = mk(textDAT, 'claude_director', x=-600, y=200)
     director.text = (REPO / 'td_bridge' / 'td_text_dat_snippet.py').read_text()
 
-    # dot_center = offset + scale * (pinch_pos - center); tune while watching
-    # the composited output, then bake the values here
+    # dot_center = offset + scale * (pinch_pos - center); wscale/wscaley map
+    # the +-0.5 screen space into particle world units. Tune while watching
+    # the composited output, then bake the values here.
     calib = mk(constantCHOP, 'calib', x=-600, y=100)
     for i, (name, value) in enumerate(
-        [('xscale', 1.0), ('xoffset', 0.0), ('yscale', 1.0), ('yoffset', 0.0)]
+        [('xscale', 1.0), ('xoffset', 0.0), ('yscale', 1.0), ('yoffset', 0.0),
+         ('wscale', 3.2), ('wscaley', 1.8)]
     ):
         setattr(calib.par, f'name{i}', name)
         setattr(calib.par, f'value{i}', value)
@@ -227,6 +258,63 @@ def build_tracking():
     hon.par.convert = 'pos'
     hon.par.chanop = 'or'
 
+    # normalised hand aperture 0..1 (drives particle emission rate)
+    ap = mk(mathCHOP, 'aperture01', x=-340, y=-120)
+    ap.inputConnectors[0].connect(P.op('dist_clamp'))
+    ap.par.fromrange1, ap.par.fromrange2 = DIST_SPAN
+    ap.par.torange1, ap.par.torange2 = 0.0, 1.0
+
+    # --- hand 2: second pinch midpoint + presence + two-hand span ---
+    h2 = HANDS_CHOP.replace('/h1/', '/h2/')
+    sel_i2 = mk(selectCHOP, 'sel_index2', x=-950, y=120)
+    sel_i2.par.chop = h2
+    sel_i2.par.channames = 'h2:index_finger_tip:x h2:index_finger_tip:y'
+    sel_i2.par.renameto = 'dx dy'
+    sel_t2 = mk(selectCHOP, 'sel_thumb2', x=-950, y=200)
+    sel_t2.par.chop = h2
+    sel_t2.par.channames = 'h2:thumb_tip:x h2:thumb_tip:y'
+    sel_t2.par.renameto = 'dx dy'
+    mid2 = mk(mathCHOP, 'pinch_mid2', x=-820, y=160)
+    mid2.inputConnectors[0].connect(sel_i2)
+    mid2.inputConnectors[1].connect(sel_t2)
+    mid2.par.chopop = 'avg'
+    midn2 = mk(renameCHOP, 'pinch_pos2', x=-700, y=160)
+    midn2.inputConnectors[0].connect(mid2)
+    midn2.par.renamefrom, midn2.par.renameto = 'dx dy', 'p2x p2y'
+    hon2 = mk(logicCHOP, 'hand2_on', x=-580, y=200)
+    hon2.inputConnectors[0].connect(sel_i2)
+    hon2.par.convert = 'pos'
+    hon2.par.chanop = 'or'
+
+    # span between the two pinch midpoints -> 0..1 (zooms the effect layer);
+    # match by index because the channel names deliberately differ
+    sd = mk(mathCHOP, 'span_delta', x=-580, y=120)
+    sd.inputConnectors[0].connect(P.op('pinch_mid'))
+    sd.inputConnectors[1].connect(mid2)
+    sd.par.chopop = 'sub'
+    set_menu(sd.par.match, 'index')
+    sl = mk(mathCHOP, 'span_dist', x=-460, y=120)
+    sl.inputConnectors[0].connect(sd)
+    sl.par.chanop = 'len'
+    sc = mk(limitCHOP, 'span_clamp', x=-340, y=120)
+    sc.inputConnectors[0].connect(sl)
+    sc.par.type = 'clamp'
+    sc.par.min, sc.par.max = SPAN_CLAMP
+    sn = mk(mathCHOP, 'span_norm', x=-220, y=120)
+    sn.inputConnectors[0].connect(sc)
+    sn.par.fromrange1, sn.par.fromrange2 = SPAN_CLAMP
+    sn.par.torange1, sn.par.torange2 = 0.0, 1.0
+
+    # --- gesture engine: unit-tested landmark classifier, debounced ---
+    # (scenedirector.gestures.classify + GestureStabilizer; open_palm/fist/
+    # peace switch scene_mode; gesture_name is the HUD/verify surface)
+    gname = mk(textDAT, 'gesture_name', x=-340, y=-280)
+    gname.text = 'none'
+    gexec = mk(executeDAT, 'gesture_exec', x=-460, y=-280)
+    gexec.text = (REPO / 'td_bridge' / 'td_gesture_exec.py').read_text()
+    gexec.par.active = True
+    gexec.par.framestart = True
+
 
 @logged
 def build_render():
@@ -280,15 +368,73 @@ def build_render():
 
 
 @logged
+def build_particles():
+    """GPU particle system (TD's stock palette component) emitting from the
+    pinch midpoint. Emission rate follows hand aperture, colour follows the
+    director palette, turbulence follows director speed. Wrapped with the
+    trails into an effect layer that the two-hand span zooms."""
+    old = P.op('particles')
+    if old:
+        old.destroy()
+    wrap = P.loadTox(PARTICLES_TOX)
+    wrap.name, wrap.nodeX, wrap.nodeY = 'particles', -200, -420
+    pg = wrap.op('particlesGpu')
+
+    pg.par.Resolutionw, pg.par.Resolutionh = 1280, 720
+    pg.par.Maxparticles = 4000
+    pg.par.Life, pg.par.Lifevariance = 1.2, 0.5
+    pg.par.Particlesizemin, pg.par.Particlesizemax = 2, 9
+
+    # emit from a point that mirrors the circle's (calib-corrected) position;
+    # wscale/wscaley map the +-0.5 screen space into particle world units
+    set_menu(pg.par.Shape, 'point', 'sphere')
+    pg.par.Tx.expr = "op('/project1/dot').par.centerx * op('/project1/calib')['wscale']"
+    pg.par.Ty.expr = "op('/project1/dot').par.centery * op('/project1/calib')['wscaley']"
+
+    # birth only while a hand is tracked; more open hand = more particles
+    pg.par.Birth.expr = ("op('/project1/hand_on')[0]"
+                         " * (40 + 900 * op('/project1/aperture01')[0])")
+
+    # sparks: a little initial kick, chaos from the director's speed param
+    pg.par.Initialmagnitude = 0.35
+    pg.par.Initialturbulence = 0.4
+    pg.par.Turbmag.expr = "0.5 * op('/project1/scene_params')['speed']"
+
+    for chan, alpha in (('1', 1.0), ('2', 0.0)):
+        getattr(pg.par, f'Color{chan}r').expr = "op('/project1/scene_params')['r']"
+        getattr(pg.par, f'Color{chan}g').expr = "op('/project1/scene_params')['g']"
+        getattr(pg.par, f'Color{chan}b').expr = "op('/project1/scene_params')['b']"
+        setattr(pg.par, f'Color{chan}a', alpha)
+
+    # effect layer = trails + particles, zoomed by the two-hand span.
+    # The particle render lives one network deep and TD wires only connect
+    # siblings (cross-network connects fail SILENTLY) - pull it out with a
+    # path-based Select TOP, the TOP twin of the Select CHOP landmark trick.
+    psel = mk(selectTOP, 'particles_out', x=180, y=-380)
+    psel.par.top = pg.path + '/out1'
+    fx = mk(compositeTOP, 'fx', x=300, y=-300)
+    fx.inputConnectors[0].connect(P.op('comp'))
+    fx.inputConnectors[1].connect(psel)
+    fx.par.operand = 'add'
+    zoom = mk(transformTOP, 'zoom', x=430, y=-300)
+    zoom.inputConnectors[0].connect(fx)
+    zscale = ("1 + 0.5 * (op('span_norm')[0] or 0)"
+              " * op('hand_on')[0] * op('hand2_on')[0]")
+    for parname in ('sx', 'sy', 'scalex', 'scaley'):
+        if hasattr(zoom.par, parname):
+            getattr(zoom.par, parname).expr = zscale
+
+
+@logged
 def build_composite():
-    """Dimmed live webcam underneath, effect added on top - you see yourself
-    while controlling the scene."""
-    cam = mk(levelTOP, 'cam_bg', x=180, y=-380)
+    """Dimmed live webcam underneath, effect layer added on top - you see
+    yourself while controlling the scene."""
+    cam = mk(levelTOP, 'cam_bg', x=180, y=-460)
     cam.inputConnectors[0].connect(op('/project1/MediaPipe/video'))
     cam.par.brightness1 = 0.65
-    cf = mk(compositeTOP, 'comp_final', x=430, y=-250)
+    cf = mk(compositeTOP, 'comp_final', x=560, y=-300)
     cf.inputConnectors[0].connect(cam)
-    cf.inputConnectors[1].connect(P.op('comp'))
+    cf.inputConnectors[1].connect(P.op('zoom') or P.op('comp'))
     cf.par.operand = 'add'
     P.op('out_final').inputConnectors[0].connect(cf)
 
@@ -308,13 +454,15 @@ def save_project():
 
 
 def build_all(save=True):
-    """Full build: state -> plugin -> tracking -> render -> composite."""
+    """Full build: state -> plugin -> tracking -> render -> particles ->
+    composite."""
     clean_legacy()
     build_state()
     load_mediapipe()
     set_webcam()
     build_tracking()
     build_render()
+    build_particles()
     build_composite()
     if save:
         save_project()

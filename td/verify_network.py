@@ -16,20 +16,28 @@ EXPECTED_OPS = [
     'MediaPipe', 'hand_tracking',
     'sel_index', 'sel_thumb', 'pinch_delta', 'pinch_dist', 'pinch_on',
     'pinch_name', 'gesture_state', 'pinch_mid', 'pinch_pos',
-    'dist_clamp', 'circle_size', 'hand_on',
+    'dist_clamp', 'circle_size', 'aperture01', 'hand_on',
+    'sel_index2', 'sel_thumb2', 'pinch_mid2', 'pinch_pos2', 'hand2_on',
+    'span_delta', 'span_dist', 'span_clamp', 'span_norm',
+    'gesture_exec', 'gesture_name',
     'scene_params', 'scene_mode', 'claude_director', 'calib',
-    'dot', 'fb', 'decay', 'swirl', 'comp', 'cam_bg', 'comp_final', 'out_final',
+    'dot', 'fb', 'decay', 'swirl', 'comp',
+    'particles', 'particles/particlesGpu', 'particles_out', 'fx', 'zoom',
+    'cam_bg', 'comp_final', 'out_final',
 ]
 EXPECTED_CHANNELS = {
     'gesture_state': ['pinch'],
     'pinch_pos': ['px', 'py'],
+    'pinch_pos2': ['p2x', 'p2y'],
     'scene_params': ['r', 'g', 'b', 'speed', 'density'],
-    'calib': ['xscale', 'xoffset', 'yscale', 'yoffset'],
+    'calib': ['xscale', 'xoffset', 'yscale', 'yoffset', 'wscale', 'wscaley'],
 }
 DRIVEN_PARAMS = [
     ('dot', 'centerx'), ('dot', 'centery'),
     ('dot', 'radiusx'), ('dot', 'radiusy'),
     ('dot', 'fillcolorr'), ('decay', 'brightness1'), ('swirl', 'rotate'),
+    ('particles/particlesGpu', 'Tx'), ('particles/particlesGpu', 'Birth'),
+    ('particles/particlesGpu', 'Turbmag'), ('particles/particlesGpu', 'Color1r'),
 ]
 
 
@@ -59,6 +67,24 @@ def _verify():
             check(f'param {opname}.{parname} evaluates', True)
         except Exception as e:
             check(f'param {opname}.{parname} evaluates', False, str(e))
+
+    # the gesture engine imports the unit-tested classifier from the package
+    try:
+        import sys
+        src = '/Users/milanshaji/Resume Projects/gesture-canvas/src'
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        from scenedirector.gestures import GestureStabilizer, classify  # noqa: F401
+        check('gesture classifier imports in TD', True)
+    except Exception as e:
+        check('gesture classifier imports in TD', False, str(e))
+
+    zoom = base.op('zoom')
+    zoom_driven = zoom is not None and any(
+        getattr(zoom.par, n).expr
+        for n in ('sx', 'sy', 'scalex', 'scaley') if hasattr(zoom.par, n)
+    )
+    check('two-hand span drives zoom', zoom_driven)
 
     video = base.op('MediaPipe/video')
     check('webcam feed 1280x720',
