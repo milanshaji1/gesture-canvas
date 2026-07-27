@@ -30,7 +30,7 @@ def test_true_citation_verifies(tmp_path):
 
 
 def test_seeded_wrong_count_is_blocked(tmp_path):
-    """The load-bearing test: a fabricated figure must fail verification."""
+    """The test this gate exists for: a fabricated figure must fail."""
     stats = compute_stats(build_log(tmp_path))
     citations = verify_recap("You pinched {{99|n_pinches}} times.", stats)
     (c,) = citations

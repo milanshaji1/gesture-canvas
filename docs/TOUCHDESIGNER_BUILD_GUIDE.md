@@ -4,10 +4,10 @@ The Python side of this repo (director, validator, evals) is finished and
 testable without TouchDesigner. This guide is the hands-on track for the TD
 side.
 
-## The network is code, not clicks
+## The network is built from a script
 
 The whole TouchDesigner graph is built from one reproducible script rather
-than assembled by hand, and a verification script asserts it is correct —
+than assembled by hand, and a verification script asserts it is correct:
 the network's equivalent of a test suite. From TD's Textport (Dialogs →
 Textport and DATs):
 
@@ -37,13 +37,13 @@ whenever you feel the pull to add rings/second hands/text labels.
 ## 0. Install (one session)
 
 1. **TouchDesigner**: download from [derivative.ca](https://derivative.ca/download)
-   — the free **Non-Commercial** license is fine (1280×1280 output cap, which
+   The free **Non-Commercial** license is fine (1280×1280 output cap, which
    is plenty for a demo video). Install, launch once, create the license via
    the dialog.
 2. **MediaPipe plugin**: download the latest release zip from
    [github.com/torinmb/mediapipe-touchdesigner](https://github.com/torinmb/mediapipe-touchdesigner/releases)
    (GPU-accelerated, runs on macOS, no pip installs needed). Unzip it
-   somewhere permanent — it contains `.tox` components you drag into projects,
+   somewhere permanent: it contains `.tox` components you drag into projects,
    plus a demo project. Open the demo `.toe`, allow **camera access** when
    macOS asks (System Settings → Privacy & Security → Camera → TouchDesigner
    if the prompt doesn't appear), select your webcam in the MediaPipe
@@ -53,8 +53,8 @@ whenever you feel the pull to add rings/second hands/text labels.
 
 ## 1. Day-0 warm-up: TD without any plugin (~1-2 hours)
 
-Goal: learn TouchDesigner's one load-bearing idea — **CHOP channels drive
-operator parameters** — with zero external moving parts.
+Goal: learn the one TouchDesigner idea everything else rests on, **CHOP
+channels drive operator parameters**, with zero external moving parts.
 
 1. New project. Delete the default operators (select, `Delete`).
 2. Press `Tab` (or double-click the canvas) to open the operator browser.
@@ -63,14 +63,13 @@ operator parameters** — with zero external moving parts.
    right through wires.
 3. Create an **LFO CHOP** (a slow sine wave). Set Frequency to `0.2`.
 4. Create a **Circle TOP**.
-5. Now the key move — reference the CHOP from a parameter: on the Circle
+5. Now the key move, referencing the CHOP from a parameter: on the Circle
    TOP's parameter page, click the **Radius X** field, and type an
    expression: `op('lfo1')['chan1'] * 0.3 + 0.4`
    (click the small `+` / expression toggle on the parameter if it treats
    your text as a number).
-6. The circle now breathes. **That's the whole paradigm** — everything else
-   in this build is "get a number into a CHOP, reference it from a
-   parameter."
+6. The circle now breathes. That is the whole model: everything else in this
+   build is "get a number into a CHOP, reference it from a parameter."
 7. Optional: swap the LFO for an **Audio Device In CHOP** → **Analyze CHOP**
    (RMS) and make the circle react to a clap.
 
@@ -81,9 +80,9 @@ reference you typed.
 
 1. In `gesture_canvas.toe`, drag the MediaPipe `.tox` from the plugin folder
    into your network. In its parameters: select your webcam, enable **hand
-   tracking** (disable face/pose — cheaper), and find its **hand landmarks
+   tracking** (disable face/pose, which is cheaper), and find its **hand landmarks
    CHOP output** (wire its outputs to a **Null CHOP** and look at the channel
-   names — use the middle-click info popup or an **Info DAT** if unsure;
+   names, using the middle-click info popup or an **Info DAT** if unsure;
    channel naming varies between plugin versions, so *look* rather than
    guess).
 2. MediaPipe hands have 21 landmarks; **landmark 8 = index fingertip,
@@ -95,7 +94,7 @@ reference you typed.
 4. Circle TOP → **Transform TOP** (or just use the Circle's Center
    parameters) with Translate X/Y referencing your remapped channels:
    `op('null_hand')['tx']` style, same move as the warm-up.
-5. Mirror problem: webcam x is flipped — if moving right moves the shape
+5. Mirror problem: webcam x is flipped. If moving right moves the shape
    left, negate in the Math CHOP.
 
 **Checkpoint 1 done when:** the shape follows your index finger smoothly.
@@ -115,7 +114,7 @@ tutorial cover exactly this wiring on camera.
    which ships this pre-built.
 2. **Logic CHOP** after it: "Off When Outside Bounds", bound set so the
    channel goes 1 when distance < ~0.05. Tune the threshold live while
-   pinching — watch the channel.
+   pinching, watching the channel.
 3. Make the pinch *do* something visible and dumb: reference the logic
    channel in the Circle's color (`1 - op('logic1')['chan1']*0.8` in the
    green/blue fields → flashes red on pinch). Resist making it pretty.
@@ -125,13 +124,13 @@ times in a row, both slow and fast pinches.
 
 ## 4. Checkpoint 3: particles at the pinch point (1-2 sessions)
 
-The first genuinely hard TD session — particle networks involve either the
-Palette's prebuilt component or feedback loops. Two routes, try in order:
+The first hard TD session: particle networks involve either the Palette's
+prebuilt component or feedback loops. Two routes, try in order:
 
 - **Route A (prebuilt):** open the **Palette** (`Alt+L` / dialog menu) and
   look for **particlesGpu**. Drag it in, find its emitter-position and
   emission-rate parameters, and reference your fingertip x/y and pinch
-  channels — pinch = emission burst at the fingertip. This is the fastest
+  channels, so a pinch bursts emission at the fingertip. This is the fastest
   path to "sparks at my fingers."
 - **Route B (classic feedback trail, if particlesGpu fights you):** your
   moving Circle TOP → **Composite TOP** ← **Feedback TOP** (loop back from a
@@ -155,7 +154,7 @@ second part proves the bridge will work before Claude is involved).
 
 ## 5. Phase A retrospective
 
-Record a 15-second phone-quality clip of checkpoints 1-3 working — insurance
+Record a 15-second phone-quality clip of checkpoints 1-3 working, as insurance
 footage and a progress marker. Add a dated entry to the build log below.
 
 ## 6. Wiring in the Claude director (one session)
@@ -163,7 +162,7 @@ footage and a progress marker. Add a dated entry to the build log below.
 Prereqs: `make test` passes in this repo; `.env` contains your
 `ANTHROPIC_API_KEY` (copy `.env.example`); `make try TEXT="make it blue"`
 returns validated JSON from the terminal. **Do not proceed until the CLI
-works** — it isolates "Claude problems" from "TD problems."
+works**, because it isolates "Claude problems" from "TD problems."
 
 1. Create a **Text DAT**, rename to `claude_director`, paste in the contents
    of [`td_bridge/td_text_dat_snippet.py`](../td_bridge/td_text_dat_snippet.py).
@@ -173,7 +172,7 @@ works** — it isolates "Claude problems" from "TD problems."
    **Textport** (`Alt+T`) and run:
    `op('claude_director').module.run_directive("make it blue and slow")`
 4. Expected: 1-2s pause, then `applied: {...}` in the textport and the scene
-   turns blue and slows — because the snippet wrote into `scene_params`,
+   turns blue and slows, because the snippet wrote into `scene_params`,
    which your network already references.
 5. Prove the gate on camera-able ground: run
    `op('claude_director').module.run_directive("write me a haiku")`
@@ -203,8 +202,8 @@ off-topic phrase is visibly refused without touching it.
 
 - Script the 30-60s video to narrate the build's own arc: (1) hand moves the
   scene → (2) pinch bursts particles → (3) typed "burst mode, golden sparks"
-  visibly restyles it → (4) **show a refusal/rejection on screen** — the gate
-  is the differentiator, put it in the video.
+  visibly restyles it → (4) **show a refusal/rejection on screen**. The gate
+  is the differentiator, so put it in the video.
 - QuickTime screen recording (or OBS) + webcam PiP if possible so viewers see
   hands and screen together.
 - Open the **Performance Monitor** (`Alt+Y`) once while recording and note
@@ -251,7 +250,7 @@ off-topic phrase is visibly refused without touching it.
 - **2026-07-05 (scripted control + calibration).** Added an HTTP scripting
   bridge (a WebServer-DAT component on port 9981) so the network can be
   built, probed, and tuned from outside the GUI — every change scripted and
-  verifiable instead of click-driven. Two load-bearing lessons:
+  verifiable instead of click-driven. Two lessons worth keeping:
   (1) **Remote-exec namespaces are stripped** — operator type globals
   (`trailCHOP`, `executeDAT`, `absTime`) are NOT defined outside the
   Textport; prefix with `td.` (`td.trailCHOP`, `td.absTime`).

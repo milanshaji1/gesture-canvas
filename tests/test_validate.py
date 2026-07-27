@@ -25,7 +25,7 @@ def test_code_fenced_json_accepted():
 
 
 def test_seeded_hallucinated_parameter_is_blocked():
-    """The load-bearing test: an invented parameter must fail validation."""
+    """The test this gate exists for: an invented parameter must fail."""
     result = validate_directive('{"speed": 2.0, "opacity": 0.5}')
     assert not result.ok
     assert result.params == {}  # nothing leaks through on partial failure
