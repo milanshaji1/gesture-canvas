@@ -64,11 +64,26 @@ Two loops, deliberately decoupled:
 
 ## Results
 
-<!-- RESULTS:START — filled by measured runs only; run `make eval` -->
-*Not yet measured. `make eval` writes `eval/results.json` (accuracy, total
-cost, mean latency); frame rate comes from TouchDesigner's Performance
-Monitor during the recorded demo. No number appears here or in
-RESUME_BULLETS.md until it comes from one of those two sources.*
+<!-- RESULTS:START — measured runs only -->
+**Pinch detector, calibrated on 1,847 recorded frames** (per-frame capture, see
+the build log in [docs/TOUCHDESIGNER_BUILD_GUIDE.md](docs/TOUCHDESIGNER_BUILD_GUIDE.md)):
+pinch cluster 0.017–0.06, open cluster 0.36–0.45, thresholds set to (0.005, 0.11).
+
+| Case | Frames | Triggered |
+|---|---|---|
+| True pinch | 531 | 531 |
+| Open hand | 805 | 0 |
+| No hand in frame | 4,598 | 0 |
+
+The 0.005 floor is what rejects the no-hand case, where landmarks read exactly 0.0.
+
+**Test suite**: 50 tests green in CI (schema invariants 4, validator/reject-gate 15,
+mocked-API director contract 7, recap verification 5, gesture maths 19).
+
+**LLM eval set**: not yet run. `make eval` scores the 18-phrase golden set and writes
+`eval/results.json` (accuracy, total cost, mean latency); no accuracy or cost figure
+appears here until it comes from that file. Frame rate likewise comes from
+TouchDesigner's Performance Monitor during the recorded demo.
 <!-- RESULTS:END -->
 
 ## Quick start (no TouchDesigner required)
