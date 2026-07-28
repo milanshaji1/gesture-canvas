@@ -3,7 +3,7 @@
 The model returns a JSON object of scene parameters. Before anything is
 applied to a live operator, every field is checked against the schema -
 unknown fields, wrong types, out-of-range values, or malformed JSON reject
-the whole directive. This is the same gate as GridPulse's citation verifier,
+the whole directive. This is the same gate as Dispatch's citation verifier,
 generalised to a domain with no database: the verification target is a fixed
 parameter schema instead of a re-executed SQL query.
 """
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from scenedirector.schema import REFUSAL_KEY, SCHEMA
 
-# Numeric comparison tolerances, mirrored from GridPulse's verifier: prose /
+# Numeric comparison tolerances, mirrored from Dispatch's verifier: prose /
 # eval expectations may be rounded, so exact float equality is too strict.
 REL_TOLERANCE = 0.005
 ABS_TOLERANCE = 0.051

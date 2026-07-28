@@ -1,5 +1,5 @@
 """Validator unit tests - including the seeded-bad-output cases that prove
-the gate actually blocks (the analogue of GridPulse's seeded-wrong-number
+the gate actually blocks (the analogue of Dispatch's seeded-wrong-number
 verifier test)."""
 import json
 

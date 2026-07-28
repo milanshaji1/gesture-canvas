@@ -1,6 +1,6 @@
 """Verified session recap: the LLM may only cite numbers that reproduce.
 
-Structurally identical to GridPulse's verified daily brief, with the session
+Structurally identical to Dispatch's verified daily brief, with the session
 log standing in for the warehouse: the model writes every figure as a
 {{value|stat_key}} citation, each citation is checked against stats computed
 directly from the log, one repair round is allowed, and a recap with any

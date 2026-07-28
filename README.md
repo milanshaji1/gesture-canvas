@@ -11,7 +11,7 @@ sparks"* and Claude translates it into scene parameters that only reach the
 render **after** passing a strict schema gate.
 
 > This is the same verification discipline as
-> [GridPulse](https://github.com/milanshaji1/gridpulse), where an LLM
+> [Dispatch](https://github.com/milanshaji1/dispatch), where an LLM
 > analyst's every cited figure is re-executed against a database before a
 > brief publishes, generalised to a domain with no database. Here the
 > verification target is a fixed parameter schema instead of a SQL
@@ -57,7 +57,7 @@ Two loops, deliberately decoupled:
 4. **Verified session recaps.** Gesture and directive events are logged to
    JSONL; the end-of-session recap cites every figure as
    `{{value|stat_key}}`, each checked against stats computed from the log;
-   a recap with an unverified figure is blocked. GridPulse's daily brief runs
+   a recap with an unverified figure is blocked. Dispatch's daily brief runs
    the same gate over a different substrate.
 5. **Cost and latency are tracked per call**, so every number reported here
    comes from a run rather than an estimate.
@@ -95,7 +95,7 @@ director in) is a separate, hands-on track:
   frame-rate responsiveness and an API round trip per gesture would visibly
   lag the interaction. The director acts only on discrete, user-initiated
   text commands; hand tracking never waits on the network.
-- **Ground truth for the eval set is human-authored,** unlike GridPulse's
+- **Ground truth for the eval set is human-authored,** unlike Dispatch's
   golden set (computed from the warehouse), because there is no database here
   to compute it from. Expectations are constraint specs ("blue" = blue channel
   ≥ 0.7, red ≤ 0.4) that accept any reasonable reading of an inherently
@@ -107,7 +107,7 @@ director in) is a separate, hands-on track:
   measured in the eval set.
 - **The validator checks values, not aesthetics.** A directive can validate
   perfectly and still look ugly. The gate guarantees only that nothing
-  out-of-contract reaches the render. (GridPulse has the same boundary:
+  out-of-contract reaches the render. (Dispatch has the same boundary:
   figures verify, narrative quality is a separate problem.)
 - **Latency-first model choice.** Default is `claude-haiku-4-5` because a
   person is standing at the canvas waiting; the eval harness exists precisely
@@ -132,4 +132,4 @@ media/               demo video
 ---
 *Built by [Milan Shaji](https://linkedin.com/in/milan-shaji). QUT Data
 Science / Business (Entrepreneurship & Innovation). Companion project to
-[GridPulse](https://github.com/milanshaji1/gridpulse).*
+[Dispatch](https://github.com/milanshaji1/dispatch).*

@@ -1,6 +1,6 @@
 """The scene director: Claude call + validation gate + one repair round.
 
-Flow (mirrors GridPulse's brief pipeline): ask -> validate -> if rejected,
+Flow (mirrors Dispatch's brief pipeline): ask -> validate -> if rejected,
 show the model exactly which checks failed and let it retry ONCE -> if still
 invalid, block. The caller only ever receives either a fully validated
 parameter dict or a typed error - never raw model text.

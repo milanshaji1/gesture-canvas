@@ -5,7 +5,7 @@
 reported with per-phrase cost and latency - swap SCENEDIRECTOR_MODEL and
 re-run to compare models on accuracy vs cost vs latency.
 
-Design difference from GridPulse's golden set, stated plainly: there is no
+Design difference from Dispatch's golden set, stated plainly: there is no
 warehouse to compute ground truth from, so expectations are human-authored
 constraint specs (e.g. "blue" means the blue channel dominates) rather than
 DB-computed values. Colour intent is inherently fuzzy; the constraints
