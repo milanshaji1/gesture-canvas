@@ -18,10 +18,7 @@
 #
 #   TRACKING   MediaPipe + hand_tracking  third-party plugin (webcam -> landmarks)
 #              sel_index, sel_thumb       hand 1 fingertips (path-based selects)
-#              pinch_delta -> pinch_dist  thumb-index distance
-#              pinch_on -> pinch_name     calibrated pinch trigger -> gesture_state
-#                                         (sets how many sparks are born)
-#              pinch_log                  writes each pinch to the session log
+#              pinch_delta -> pinch_dist  thumb-index distance in the picture
 #              pinch_mid -> pinch_pos     pinch midpoint 'px','py' (emitter anchor)
 #              dist_clamp -> circle_size  hand aperture -> circle radius
 #              hand_on                    1 while hand 1 is tracked, else 0
@@ -30,6 +27,9 @@
 #              span_* -> span_norm        two-hand distance 0..1 (zooms the fx)
 #              gesture_exec/gesture_name  unit-tested landmark gesture classifier
 #                                         (open_palm/fist/peace switch the mode)
+#              gesture_state              1 while hand 1 pinches, else 0. Written
+#                                         by gesture_exec, sets how many sparks
+#              pinch_log                  writes each pinch to the session log
 #   STATE      scene_params, scene_mode   gestures AND the language director
 #              claude_director            write into the same interface
 #              calib                      position calibration (offset + scale +
@@ -60,13 +60,6 @@ HANDS_CHOP = '/project1/hand_tracking/h1/out1'
 INDEX_TIP = 'h1:index_finger_tip'
 THUMB_TIP = 'h1:thumb_tip'
 
-# Pinch calibration, from 1,847 frames recorded on 2026-07-05: 0.017-0.06 with
-# the fingers together, 0.36-0.45 with the hand open. How far the hand was from
-# the camera was not written down, and it matters: scripts/score_pinch.py sets
-# this again from a new recording. The floor rejects the no-hand case
-# (landmarks read exactly 0.0 -> distance 0).
-PINCH_FLOOR, PINCH_THRESH = 0.005, 0.11
-
 # Circle size mapping: clamp hand aperture to [pinched, open], remap to radius.
 DIST_SPAN = (0.02, 0.40)
 SIZE_SPAN = (0.015, 0.06)
@@ -80,7 +73,8 @@ SPAN_CLAMP = (0.15, 0.85)
 
 # Superseded ops from earlier iterations, removed on every build.
 LEGACY = ('hand_default', 'hand_pos', 'gesture_default', 'sel_hand',
-          'remap_hand', 'meas', 'pinch_trail', 'cal_exec', 'aperture01')
+          'remap_hand', 'meas', 'pinch_trail', 'cal_exec', 'aperture01',
+          'pinch_on', 'pinch_name')
 
 P = op('/project1')
 
@@ -221,8 +215,9 @@ def set_webcam(prefer='FaceTime'):
 
 @logged
 def build_tracking():
-    """Landmarks -> pinch trigger, pinch midpoint, circle size, hand presence.
-    Pure CHOPs throughout: nothing to silently fail at cook time.
+    """Landmarks -> pinch midpoint, circle size, hand presence, in pure CHOPs:
+    nothing to silently fail at cook time. Pinches and gestures take the
+    unit-tested Python in scenedirector.gestures.
 
     NOTE: TD wires only connect siblings - reaching into hand_tracking/h1/
     must use the Select CHOP's path-based `chop` parameter, not an input
@@ -238,7 +233,7 @@ def build_tracking():
     sel_t.par.channames = f'{THUMB_TIP}:x {THUMB_TIP}:y'
     sel_t.par.renameto = 'dx dy'
 
-    # thumb-index distance -> calibrated pinch trigger ('pinch' in gesture_state)
+    # thumb-index distance, for the size of the circle
     sub = mk(mathCHOP, 'pinch_delta', x=-820, y=-40)
     sub.inputConnectors[0].connect(sel_i)
     sub.inputConnectors[1].connect(sel_t)
@@ -246,16 +241,10 @@ def build_tracking():
     dist = mk(mathCHOP, 'pinch_dist', x=-700, y=-40)
     dist.inputConnectors[0].connect(sub)
     dist.par.chanop = 'len'
-    logic = mk(logicCHOP, 'pinch_on', x=-580, y=-40)
-    logic.inputConnectors[0].connect(dist)
-    logic.par.preop = 'off'
-    logic.par.convert = 'bound'  # 1 while inside [floor, thresh]
-    logic.par.boundmin, logic.par.boundmax = PINCH_FLOOR, PINCH_THRESH
-    ren = mk(renameCHOP, 'pinch_name', x=-460, y=-40)
-    ren.inputConnectors[0].connect(logic)
-    ren.par.renamefrom, ren.par.renameto = '*', 'pinch'
-    gest = mk(nullCHOP, 'gesture_state', x=-340, y=-40)
-    gest.inputConnectors[0].connect(ren)
+
+    # the pinch trigger: gesture_exec (below) writes it, pinch_log logs it
+    gest = mk(constantCHOP, 'gesture_state', x=-340, y=-40)
+    gest.par.name0, gest.par.value0 = 'pinch', 0
     plog = mk(chopexecuteDAT, 'pinch_log', x=-220, y=-40)
     plog.par.chop, plog.par.channel = 'gesture_state', 'pinch'
     plog.par.offtoon, plog.par.valuechange = True, False
@@ -330,7 +319,8 @@ def build_tracking():
 
     # --- gesture engine: unit-tested landmark classifier, debounced ---
     # (scenedirector.gestures.classify + GestureStabilizer; open_palm/fist/
-    # peace switch scene_mode; gesture_name is the HUD/verify surface)
+    # peace switch scene_mode; gesture_name is the HUD/verify surface). The
+    # same script writes the pinch into gesture_state
     gname = mk(textDAT, 'gesture_name', x=-340, y=-280)
     gname.text = 'none'
     gexec = mk(executeDAT, 'gesture_exec', x=-460, y=-280)

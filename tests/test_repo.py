@@ -7,6 +7,7 @@ import score_pinch
 
 from scenedirector import demo, director
 from scenedirector.config import REPO_ROOT
+from scenedirector.gestures import PINCH_BELOW
 
 README = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
@@ -53,9 +54,10 @@ def test_repo_map_is_complete_and_true(tracked):
 
 
 @pytest.mark.skipif(not score_pinch.RECORDING.exists(), reason="no pinches recorded yet")
-def test_readme_shows_how_the_recorded_pinches_score():
+def test_readme_and_scene_go_by_the_recorded_pinches():
     table = score_pinch.report(score_pinch.load(score_pinch.RECORDING))
     assert f"```\n{table}\n```\n" in README
+    assert table.startswith(f"threshold {PINCH_BELOW:.3f} palms,")
 
 
 def test_readme_shows_what_the_demo_prints(capsys, monkeypatch):

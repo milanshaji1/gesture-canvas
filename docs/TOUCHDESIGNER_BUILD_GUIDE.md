@@ -121,7 +121,10 @@ tutorial cover exactly this wiring on camera.
    which ships this pre-built.
 2. **Logic CHOP** after it: "Off When Outside Bounds", bound set so the
    channel goes 1 when distance < ~0.05. Tune the threshold live while
-   pinching, watching the channel.
+   pinching, watching the channel. A fixed distance only suits one spot: step
+   back and the whole hand looks smaller, until an open one passes for a pinch.
+   The build script measures the gap in palms instead (`pinch_ratio` in
+   `src/scenedirector/gestures.py`).
 3. Make the pinch *do* something visible and dumb: reference the logic
    channel in the Circle's color (`1 - op('logic1')['chan1']*0.8` in the
    green/blue fields → flashes red on pinch). Resist making it pretty.
@@ -240,10 +243,11 @@ file holds landmark coordinates only, no pictures.
    share a clip time) and record it again.
 4. Record session `b` the same way, on another day and in other light if you can.
 5. Run `.venv/bin/python scripts/score_pinch.py`.
-6. Put the threshold it prints into `PINCH_THRESH` in `td/build_network.py`.
-   Replace the pinch figures in the README with the table it prints, in a code
-   block. Commit the CSV. From then on CI fails if the README and the
-   recording disagree.
+6. Put the threshold it prints into `PINCH_BELOW` in
+   `src/scenedirector/gestures.py`, and restart TouchDesigner. Replace the
+   pinch figures in the README with the table it prints, in a code block.
+   Commit the CSV. From then on CI fails if the code or the README disagrees
+   with the recording.
 
 ## 9. Recording checklist
 

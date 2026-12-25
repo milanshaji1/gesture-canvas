@@ -84,9 +84,9 @@ def fake_api(monkeypatch, clock):
 
 
 TRACKING = {  # what the tracking puts out with one open hand in the middle
-    "hand_on": {"dx": 1}, "hand2_on": {"dx": 0}, "gesture_state": {"pinch": 0},
+    "hand_on": {"dx": 1}, "hand2_on": {"dx": 0}, "circle_size": {"dx": 0.06},
     "pinch_pos": {"px": 0.5, "py": 0.5}, "pinch_pos2": {"p2x": 0, "p2y": 0},
-    "circle_size": {"dx": 0.06}, "span_norm": {"dx": 0},
+    "span_norm": {"dx": 0},
 }
 
 
@@ -120,17 +120,23 @@ class Studio:
         return runpy.run_path(str(self.clone / "td" / "verify_network.py"))["VERIFY_RESULT"]
 
     def frames(self, landmarks, count=12):
-        """Draw some frames with this hand in front of the webcam."""
+        """Draw some frames with this hand in front of the webcam, calling the
+        scripts that TouchDesigner would: some every frame, and some when the
+        channel they watch goes from 0 to 1."""
         self.op("hand_tracking/h1/out1").channels = landmarks
-        for dat in [op for op in self.scene.children if op.par.framestart.val]:
-            for frame in range(count):
-                dat.module.onFrameStart(frame)
+        each_frame = [op for op in self.scene.children if op.par.framestart.val]
+        watching = [op for op in self.scene.children if op.par.offtoon.val]
 
-    def pinch(self):
-        """The pinch channel goes from 0 to 1."""
-        for dat in [op for op in self.scene.children if op.par.offtoon.val]:
-            if (dat.par.chop.val, dat.par.channel.val) == ("gesture_state", "pinch"):
-                dat.module.onOffToOn(None, 0, 1, 0)
+        def values():
+            return [self.op(dat.par.chop.val)[dat.par.channel.val] for dat in watching]
+
+        for frame in range(count):
+            before = values()
+            for dat in each_frame:
+                dat.module.onFrameStart(frame)
+            for dat, was, now in zip(watching, before, values()):
+                if now and not was:
+                    dat.module.onOffToOn(now, 0, now, was)
 
     @property
     def log(self) -> str:

@@ -84,15 +84,19 @@ Here there is no database, so the check is a fixed schema.
 - **Eval set**: not run yet. `make eval` writes accuracy, cost and latency to
   `eval/results/<model>.json`. No figure appears here until it comes from there.
 - **Frame rate**: not measured yet.
-- **Pinch trigger**: on 5 July 2026 it was on in 531 of 531 video frames
+- **Pinch trigger**: not measured yet. Thumb and fingertip count as a pinch
+  when they are closer than 0.4 palms, which is only a starting value.
+  `scripts/score_pinch.py` sets and scores it once there is a
+  [recording](docs/TOUCHDESIGNER_BUILD_GUIDE.md#8-measuring-the-pinch-trigger).
+- **The trigger before it** went by the gap in the picture alone, which shrinks
+  as you step back. On 5 July 2026 it was on in 531 of 531 video frames
   labelled as a pinch, and in 0 of 805 frames of an open hand. These are
   frames, not pinches. The number of pinches and the distance from the camera
   were not written down, and the recording is not in the repo, so the check
   cannot be repeated. The [build log](docs/TOUCHDESIGNER_BUILD_GUIDE.md#build-log)
   gives 1,847 frames for setting the threshold and 5,934 for the check (those
   two counts, and 4,598 with no hand in view). It does not say how the two
-  relate. `scripts/score_pinch.py` will replace these figures once there is a
-  [new recording](docs/TOUCHDESIGNER_BUILD_GUIDE.md#8-measuring-the-pinch-trigger).
+  relate.
 
 ## Run the rest
 

@@ -5,7 +5,8 @@
 #
 #   open_palm -> calm     fist -> burst     peace -> trails
 #
-# Opening the project starts a new session in the log.
+# It also keeps `pinch` in gesture_state at 1 while thumb and index finger are
+# together. Opening the project starts a new session in the log.
 #
 # NOTE: TouchDesigner caches imports - after editing scenedirector/gestures.py
 # either restart TD or `importlib.reload(scenedirector.gestures)` in the
@@ -19,9 +20,11 @@ if REPO + '/src' not in sys.path:
     sys.path.insert(0, REPO + '/src')
 
 from scenedirector import session_log  # noqa: E402
-from scenedirector.gestures import GestureStabilizer, classify  # noqa: E402
+from scenedirector.gestures import (  # noqa: E402
+    GestureStabilizer, classify, is_pinch, pinch_ratio)
 
 HANDS = '/project1/hand_tracking/h1/out1'
+PINCH = '/project1/gesture_state'
 MODE = '/project1/scene_mode'
 MODE_FOR = {'open_palm': 'calm', 'fist': 'burst', 'peace': 'trails'}
 
@@ -41,6 +44,7 @@ def onFrameStart(frame):
                                              # so the same gesture is new again
     src = op(HANDS)
     landmarks = {c.name: float(c) for c in src.chans()} if src is not None else {}
+    op(PINCH).par.value0 = int(is_pinch(pinch_ratio(landmarks)))
     fired = _stab.update(classify(landmarks))
 
     label = _stab.stable or 'none'

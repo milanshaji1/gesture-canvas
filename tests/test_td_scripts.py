@@ -8,7 +8,7 @@ import shutil
 
 import pytest
 from fake_td import MENUS
-from test_gestures import hand
+from test_gestures import OPEN, PINCHED, hand, seen
 
 from scenedirector import session_log
 
@@ -18,6 +18,14 @@ def test_builds_from_any_clone(studio):
     assert "FAIL" not in studio.log
     assert studio.td.project.saved == [str(studio.clone / "td" / "gesture_canvas.toe")]
     assert studio.check()["failures"] == []
+
+
+def test_a_rebuild_clears_out_what_older_builds_made(studio):
+    replaced = {"aperture01", "pinch_on", "pinch_name"}
+    for name in replaced:
+        studio.scene.create("mathCHOP", name)
+    studio.build()
+    assert not replaced & {op.name for op in studio.scene.children}
 
 
 @pytest.mark.parametrize("dat", ["claude_director", "gesture_exec"])
@@ -73,11 +81,14 @@ def test_particles_use_scene_camera(studio, x, y):
     assert not sparks.Displaybounds.val  # a wireframe box round everything
 
 
-def test_pinch_raises_birth(studio):
+@pytest.mark.parametrize("size", [1, 0.25], ids=["near the camera", "four times as far"])
+def test_pinch_raises_birth(studio, size):
     studio.build()
     sparks = studio.op("particles/particlesGpu").par
     resting = float(sparks.Birth)
-    studio.op("gesture_state").channels = {"pinch": 1}
+    studio.frames(seen(OPEN, size))
+    assert float(sparks.Birth) == resting
+    studio.frames(seen(PINCHED, size))
     assert float(sparks.Birth) >= 10 * resting > 0
     # each spark leaves the middle of the ball it starts in, this fast
     assert all(float(getattr(sparks, f"Radius{axis}")) * float(getattr(sparks, f"Initial{axis}"))
@@ -88,7 +99,6 @@ def test_pinch_raises_birth(studio):
 def test_no_sparks_without_a_hand(studio, no_hand):
     studio.build()
     studio.op("hand_on").channels = no_hand
-    studio.op("gesture_state").channels = {}
     assert float(studio.op("particles/particlesGpu").par.Birth) == 0
 
 
@@ -113,7 +123,7 @@ def test_every_scene_param_drives_particles(studio):
 def test_the_pool_has_room_for_the_most_sparks(studio):
     """In a full pool, density and burst mode would make no difference."""
     studio.build()
-    studio.op("gesture_state").channels = {"pinch": 1}
+    studio.frames(seen(PINCHED))
     studio.op("claude_director").module.apply_params({"density": 1.0, "mode": "burst"})
     sparks = studio.op("particles/particlesGpu").par
     alive = float(sparks.Birth) * 60 * float(sparks.Life)
@@ -177,6 +187,7 @@ def test_the_network_logs_pinches_by_session(studio):
     for pinches in (3, 2):
         opened.module.onStart()
         for _ in range(pinches):
-            studio.pinch()
+            studio.frames(seen(PINCHED))
+            studio.frames(seen(OPEN))
     log = next(session_log.SESSION_LOG_DIR.iterdir())
     assert session_log.compute_stats(log)["n_pinches"] == 2

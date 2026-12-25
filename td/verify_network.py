@@ -20,8 +20,8 @@ _LOG = REPO / 'td' / 'build_log.txt'
 
 EXPECTED_OPS = [
     'MediaPipe', 'hand_tracking',
-    'sel_index', 'sel_thumb', 'pinch_delta', 'pinch_dist', 'pinch_on',
-    'pinch_name', 'gesture_state', 'pinch_log', 'pinch_mid', 'pinch_pos',
+    'sel_index', 'sel_thumb', 'pinch_delta', 'pinch_dist',
+    'gesture_state', 'pinch_log', 'pinch_mid', 'pinch_pos',
     'dist_clamp', 'circle_size', 'hand_on',
     'sel_index2', 'sel_thumb2', 'pinch_mid2', 'pinch_pos2', 'hand2_on',
     'span_delta', 'span_dist', 'span_clamp', 'span_norm',
