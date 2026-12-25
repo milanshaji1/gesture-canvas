@@ -67,5 +67,5 @@ def run_directive(text: str) -> None:
 
 
 def log_pinch() -> None:
-    # Call from a CHOP Execute DAT's onOffToOn when the pinch channel fires.
+    # Called by the pinch_log CHOP Execute DAT each time a pinch begins.
     session_log.log_event("pinch")

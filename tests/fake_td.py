@@ -10,9 +10,9 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 OPERATOR_TYPES = """
-    circleTOP compositeTOP constantCHOP executeDAT feedbackTOP levelTOP
-    limitCHOP logicCHOP mathCHOP nullCHOP nullTOP renameCHOP selectCHOP
-    selectTOP textDAT transformTOP
+    chopexecuteDAT circleTOP compositeTOP constantCHOP executeDAT feedbackTOP
+    levelTOP limitCHOP logicCHOP mathCHOP nullCHOP nullTOP renameCHOP
+    selectCHOP selectTOP textDAT transformTOP
 """.split()
 
 MENUS = {  # what the scripts choose from, by parameter, as TouchDesigner has it
@@ -103,6 +103,7 @@ class Op:
         # everything the scripts look for inside the three real components
         component.create("COMP", "particlesGpu")
         component.create("nullTOP", "video")
+        component.create("COMP", "h1").create("nullCHOP", "out1")
         return component
 
     def errors(self) -> str:

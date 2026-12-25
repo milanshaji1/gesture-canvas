@@ -199,13 +199,16 @@ off-topic phrase is visibly refused without touching it.
 
 ## 7. Optional: session logging + verified recap
 
-1. **CHOP Execute DAT** watching the pinch logic channel; in `onOffToOn`:
+1. The build script adds a **CHOP Execute DAT** named `pinch_log` that watches
+   the pinch channel; its `onOffToOn` calls
    `op('claude_director').module.log_pinch()`.
-2. Directives are already logged by `run_directive`.
+2. Gestures and directives are already logged, by `gesture_exec` and
+   `run_directive`. Opening the project starts a new session.
 3. After a session: `make try` equivalent for recaps —
    `.venv/bin/python -m scenedirector.cli --recap reports/session_logs/session_<date>.jsonl`
-   → a recap whose every number was verified against the log (or a blocked
-   one, which is also worth screenshotting for the README).
+   → a recap of the latest session in that file, whose every number was
+   verified against the log (or a blocked one, which is also worth
+   screenshotting for the README).
 
 ## 8. Recording checklist
 

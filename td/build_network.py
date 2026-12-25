@@ -20,6 +20,7 @@
 #              sel_index, sel_thumb       hand 1 fingertips (path-based selects)
 #              pinch_delta -> pinch_dist  thumb-index distance
 #              pinch_on -> pinch_name     calibrated pinch trigger -> gesture_state
+#              pinch_log                  writes each pinch to the session log
 #              pinch_mid -> pinch_pos     pinch midpoint 'px','py' (emitter anchor)
 #              dist_clamp -> circle_size  hand aperture -> circle radius
 #              aperture01                 hand aperture 0..1 (particle birth rate)
@@ -252,6 +253,11 @@ def build_tracking():
     ren.par.renamefrom, ren.par.renameto = '*', 'pinch'
     gest = mk(nullCHOP, 'gesture_state', x=-340, y=-40)
     gest.inputConnectors[0].connect(ren)
+    plog = mk(chopexecuteDAT, 'pinch_log', x=-220, y=-40)
+    plog.par.chop, plog.par.channel = 'gesture_state', 'pinch'
+    plog.par.offtoon, plog.par.valuechange = True, False
+    plog.text = ("def onOffToOn(channel, sampleIndex, val, prev):\n"
+                 "    op('/project1/claude_director').module.log_pinch()\n")
 
     # pinch midpoint (index+thumb)/2 -> 'px','py': where the circle sits
     mid = mk(mathCHOP, 'pinch_mid', x=-820, y=40)
@@ -333,6 +339,7 @@ def build_tracking():
     gexec = mk(executeDAT, 'gesture_exec', x=-460, y=-280)
     gexec.text = bridge_script('td_gesture_exec.py')
     gexec.par.active = True
+    gexec.par.start = True
     gexec.par.framestart = True
 
 

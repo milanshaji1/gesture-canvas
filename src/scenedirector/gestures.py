@@ -84,7 +84,9 @@ class GestureStabilizer:
     A gesture only 'fires' after being seen for `hold_frames` consecutive
     frames, and refires only when the stable gesture changes - so tracking
     flicker never spams mode changes. Transitional states (unknown/no_hand)
-    never fire; they only reset the streak.
+    never fire; they reset the streak. Once the hand has been gone for
+    `hold_frames` frames the stable gesture is forgotten, so making the same
+    one again counts as new.
     """
 
     hold_frames: int = 12  # ~0.2s at 60fps
@@ -95,14 +97,16 @@ class GestureStabilizer:
     def update(self, raw: str) -> str | None:
         """Feed one frame's classification; returns the gesture name when a
         new stable gesture fires, else None."""
-        if raw in ('unknown', 'no_hand'):
+        if raw == 'unknown':
             self._candidate, self._streak = '', 0
             return None
         if raw != self._candidate:
             self._candidate, self._streak = raw, 1
             return None
         self._streak += 1
-        if self._streak == self.hold_frames and raw != self.stable:
+        if self._streak == self.hold_frames and raw == 'no_hand':
+            self.stable = ''
+        elif self._streak == self.hold_frames and raw != self.stable:
             self.stable = raw
             return raw
         return None

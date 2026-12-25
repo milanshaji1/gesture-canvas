@@ -109,6 +109,18 @@ class TestStabilizer:
         assert s.update('open_palm') == 'open_palm'
         assert s.stable == 'open_palm'
 
+    def test_gesture_refires_after_hand_leaves(self):
+        """Fist, a typed command changes the mode, the hand comes back: the
+        second fist is a new gesture, not the old one still held."""
+        s = GestureStabilizer(hold_frames=3)
+        fist, away = ['fist'] * 3, ['no_hand'] * 3
+        assert [s.update(raw) for raw in fist + away + fist].count('fist') == 2
+
+    def test_a_dropped_frame_is_not_the_hand_leaving(self):
+        s = GestureStabilizer(hold_frames=3)
+        frames = ['fist'] * 3 + ['no_hand'] * 2 + ['fist'] * 3
+        assert [s.update(raw) for raw in frames].count('fist') == 1
+
     def test_unknown_resets_streak(self):
         s = GestureStabilizer(hold_frames=3)
         s.update('peace'); s.update('peace')
