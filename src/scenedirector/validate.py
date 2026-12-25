@@ -12,13 +12,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 
 from scenedirector.schema import REFUSAL_KEY, SCHEMA
-
-# Numeric comparison tolerances, mirrored from Dispatch's verifier: prose /
-# eval expectations may be rounded, so exact float equality is too strict.
-REL_TOLERANCE = 0.005
-ABS_TOLERANCE = 0.051
 
 _FENCE_RE = re.compile(r"^```[a-zA-Z]*\n?|```$", re.MULTILINE)
 
@@ -40,21 +36,27 @@ class ValidationResult:
     error: str | None = None
 
 
-def _to_float(s) -> float | None:
+def _to_number(s) -> Decimal | None:
     try:
-        return float(str(s).replace(",", "").replace("$", "").replace("%", ""))
-    except (ValueError, TypeError):
+        number = Decimal(str(s).replace(",", ""))
+    except InvalidOperation:
         return None
+    return number if number.is_finite() else None
 
 
 def values_match(claimed, actual) -> bool:
-    """Tolerance-aware value comparison (numbers first, string fallback)."""
-    c_num, a_num = _to_float(claimed), _to_float(actual)
-    if c_num is not None and a_num is not None:
-        if c_num == a_num:
-            return True
-        return abs(c_num - a_num) <= max(ABS_TOLERANCE, abs(a_num) * REL_TOLERANCE)
-    return str(claimed).strip().lower() == str(actual).strip().lower()
+    """Does a claimed value state the actual one? (numbers first, then text)
+
+    A count must match exactly. A measurement may be rounded to the number of
+    decimals the claim shows: 163.3 can be written as 163, but not as 164.
+    """
+    c_num, a_num = _to_number(claimed), _to_number(actual)
+    if c_num is None or a_num is None:
+        return str(claimed).strip().lower() == str(actual).strip().lower()
+    if isinstance(actual, int):
+        return c_num == a_num
+    decimals = len(str(claimed).partition(".")[2])
+    return abs(c_num - a_num) <= Decimal(10) ** -decimals / 2
 
 
 def _is_number(v) -> bool:
