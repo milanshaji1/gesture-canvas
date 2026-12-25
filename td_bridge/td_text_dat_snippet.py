@@ -50,8 +50,9 @@ def run_directive(text: str) -> None:
     result = director.direct(text, current=get_current())
     if result.ok:
         apply_params(result.params)
+        cost = result.usage["cost_usd"]
         print(f"applied: {result.params}  ({result.usage['latency_s']}s, "
-              f"${result.usage['cost_usd']})")
+              f"{'cost unknown' if cost is None else f'${cost}'})")
     elif result.refused:
         print(f"refused: {result.error}")
     else:

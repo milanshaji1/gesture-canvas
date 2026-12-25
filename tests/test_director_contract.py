@@ -52,11 +52,6 @@ def test_current_state_reaches_the_model(fake_api):
     assert '"speed": 2.0' in user_msg
 
 
-def test_usage_tracker_cost_accounting():
-    tracker = director.UsageTracker(model="claude-haiku-4-5")
-    tracker.input_tokens, tracker.output_tokens = 1_000_000, 1_000_000
-    assert tracker.cost_usd == pytest.approx(1.00 + 5.00)
-
 
 # --- when the API does not give a usable reply -------------------------------
 

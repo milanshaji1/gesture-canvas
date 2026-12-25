@@ -151,18 +151,22 @@ class UsageTracker:
             time.sleep(pause)
 
     @property
-    def cost_usd(self) -> float:
-        in_rate, out_rate = PRICING.get(self.model, (5.00, 25.00))
+    def cost_usd(self) -> float | None:
+        """None if the model is not in the price table: a guess is no figure."""
+        if self.model not in PRICING:
+            return None
+        in_rate, out_rate = PRICING[self.model]
         return (self.input_tokens * in_rate + self.output_tokens * out_rate) / 1e6
 
     def summary(self) -> dict:
+        cost = self.cost_usd
         return {
             "model": self.model,
             "n_calls": self.n_calls,
             "n_retries": self.n_retries,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
-            "cost_usd": round(self.cost_usd, 5),
+            "cost_usd": None if cost is None else round(cost, 5),
             "latency_s": round(self.latency_s, 2),
         }
 
