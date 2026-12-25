@@ -148,6 +148,8 @@ def make_td(project_folder: Path, samples_folder: Path) -> ModuleType:
         folder=str(project_folder), saved=saved,
         save=lambda path: saved.append(path) or True,
     )
+    td.scheduled = []  # what run() was asked to do later
+    td.run = lambda script, delayFrames=0: td.scheduled.append(script)
     for optype in OPERATOR_TYPES:
         setattr(td, optype, optype)
     return td

@@ -2,6 +2,7 @@
 import subprocess
 
 import pytest
+import score_pinch
 
 from scenedirector import demo, director
 from scenedirector.config import REPO_ROOT
@@ -30,6 +31,12 @@ def test_repo_map_is_complete_and_true(tracked):
     assert [path for path in listed if not (REPO_ROOT / path).exists()] == []
     folders = {name.split("/")[0] for name in tracked if "/" in name} - {".github"}
     assert folders == {path.split("/")[0] for path in listed}
+
+
+@pytest.mark.skipif(not score_pinch.RECORDING.exists(), reason="no pinches recorded yet")
+def test_readme_shows_how_the_recorded_pinches_score():
+    table = score_pinch.report(score_pinch.load(score_pinch.RECORDING))
+    assert f"```\n{table}\n```\n" in README
 
 
 def test_readme_shows_what_the_demo_prints(capsys, monkeypatch):

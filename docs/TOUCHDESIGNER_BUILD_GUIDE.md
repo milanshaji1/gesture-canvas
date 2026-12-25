@@ -210,7 +210,42 @@ off-topic phrase is visibly refused without touching it.
    verified against the log (or a blocked one, which is also worth
    screenshotting for the README).
 
-## 8. Recording checklist
+## 8. Measuring the pinch trigger
+
+`scripts/score_pinch.py` sets the threshold on one recorded session and scores
+it on another. It needs a recording, which takes TouchDesigner and a hand. The
+file holds landmark coordinates only, no pictures.
+
+1. Open the built scene. Check that the hand skeleton is drawn over the webcam
+   picture. Mark 50, 100 and 150 cm from the camera.
+2. In the Textport:
+
+   ```python
+   import runpy
+   record = runpy.run_path('/path/to/gesture-canvas/td/record_pinch.py')['record']
+   ```
+
+3. Record session `a`: three clips at each distance. Each call gives you 3
+   seconds to get ready, records for 5 seconds (10 for the taps) and says when
+   the clip is saved. Those times are for 60 frames a second.
+
+   ```python
+   record('a', 'pinched', camera_cm=50)   # thumb and finger together the whole time
+   record('a', 'open', camera_cm=50)      # hand open the whole time
+   record('a', 'taps', camera_cm=50)      # pinch and let go 10 times
+   ```
+
+   Keep moving during each clip: turn the wrist, drift around the picture. If
+   a clip goes wrong, delete its rows from `reports/pinch_recording.csv` (they
+   share a clip time) and record it again.
+4. Record session `b` the same way, on another day and in other light if you can.
+5. Run `.venv/bin/python scripts/score_pinch.py`.
+6. Put the threshold it prints into `PINCH_THRESH` in `td/build_network.py`.
+   Replace the pinch figures in the README with the table it prints, in a code
+   block. Commit the CSV. From then on CI fails if the README and the
+   recording disagree.
+
+## 9. Recording checklist
 
 - Script the 30-60s video to narrate the build's own arc: (1) hand moves the
   scene → (2) pinch bursts particles → (3) typed "burst mode, golden sparks"

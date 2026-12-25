@@ -110,17 +110,20 @@ Two loops, deliberately decoupled:
 ## Results
 
 <!-- RESULTS:START — measured runs only -->
-**Pinch detector, calibrated on 1,847 recorded frames** (per-frame capture, see
-the build log in [docs/TOUCHDESIGNER_BUILD_GUIDE.md](docs/TOUCHDESIGNER_BUILD_GUIDE.md)):
-pinch cluster 0.017–0.06, open cluster 0.36–0.45, thresholds set to (0.005, 0.11).
+**Pinch trigger**: on 5 July 2026 it was on in 531 of 531 video frames
+labelled as a pinch, and in 0 of 805 frames of an open hand. These are frames,
+not pinches, and the number of pinches was not written down. Neither was the
+distance from the camera, which matters because a hand further away looks
+smaller. The [build log](docs/TOUCHDESIGNER_BUILD_GUIDE.md) gives 1,847 frames
+for setting the threshold and 5,934 for this check: the two counts above, and
+4,598 frames with no hand in view, which say nothing about the trigger. It does
+not say whether the two sets overlap. The recording is not in the repo, so the
+check cannot be repeated.
 
-| Case | Frames | Triggered |
-|---|---|---|
-| True pinch | 531 | 531 |
-| Open hand | 805 | 0 |
-| No hand in frame | 4,598 | 0 |
-
-The 0.005 floor is what rejects the no-hand case, where landmarks read exactly 0.0.
+`scripts/score_pinch.py` is there to replace those figures. It sets the
+threshold on one recorded session, scores it on another, and counts pinches as
+well as frames. It still needs the recording
+([steps](docs/TOUCHDESIGNER_BUILD_GUIDE.md#8-measuring-the-pinch-trigger)).
 
 **Test suite**: 50 tests green in CI (schema invariants 4, validator/reject-gate 15,
 mocked-API director contract 7, recap verification 5, gesture maths 19).
@@ -183,6 +186,7 @@ src/scenedirector/   schema (single source of truth), director (Claude call +
                      pytest-able
 td/                  builds the TouchDesigner network from a script, and
                      checks the result
+scripts/             scores the pinch trigger on a recording
 td_bridge/           the two scripts that run inside that network: gestures
                      each frame, and typed directions
 eval/                18-phrase golden set + deterministic scorer

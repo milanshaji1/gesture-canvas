@@ -19,5 +19,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["eval"]
+pythonpath = ["eval", "scripts"]
 addopts = "-q"
