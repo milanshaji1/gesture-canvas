@@ -166,7 +166,7 @@ class UsageTracker:
             "n_retries": self.n_retries,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
-            "cost_usd": None if cost is None else round(cost, 5),
+            "cost_usd": None if cost is None else round(cost, 6),
             "latency_s": round(self.latency_s, 2),
         }
 

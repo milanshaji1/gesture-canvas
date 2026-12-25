@@ -211,7 +211,7 @@ off-topic phrase is visibly refused without touching it.
 - Save as `media/demo.mp4` (keep < ~50 MB in the repo; host on YouTube/Drive
   and link from the README if bigger).
 - Then run `make eval` once more and fill README "Results" +
-  RESUME_BULLETS.md placeholders from `eval/results.json`.
+  RESUME_BULLETS.md placeholders from `eval/results/<model>.json`.
 
 ---
 

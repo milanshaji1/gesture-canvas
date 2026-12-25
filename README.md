@@ -81,7 +81,7 @@ The 0.005 floor is what rejects the no-hand case, where landmarks read exactly 0
 mocked-API director contract 7, recap verification 5, gesture maths 19).
 
 **LLM eval set**: not yet run. `make eval` scores the 18-phrase golden set and writes
-`eval/results.json` (accuracy, total cost, mean latency); no accuracy or cost figure
+`eval/results/<model>.json` (accuracy, total cost, mean latency); no accuracy or cost figure
 appears here until it comes from that file. Frame rate likewise comes from
 TouchDesigner's Performance Monitor during the recorded demo.
 <!-- RESULTS:END -->
@@ -96,7 +96,7 @@ make setup                          # venv + deps (requests + pytest only)
 make test                           # schema, validator, director-contract, recap tests
 cp .env.example .env                # add your ANTHROPIC_API_KEY
 make try TEXT="make it blue and slow"
-make eval                           # 18-phrase golden set -> eval/results.json
+make eval                           # 18-phrase golden set -> eval/results/<model>.json
 ```
 
 The TouchDesigner build (webcam, hand tracking, particles, wiring the
@@ -113,9 +113,10 @@ director in) is a separate, hands-on track:
 - **Ground truth for the eval set is human-authored,** unlike Dispatch's
   golden set (computed from the warehouse), because there is no database here
   to compute it from. Expectations are constraint specs ("blue" = blue channel
-  ≥ 0.7, red ≤ 0.4) that accept any reasonable reading of an inherently
-  fuzzy phrase, and they're versioned in `eval/phrases.jsonl` for anyone to
-  audit.
+  at least 0.6, and at least 0.25 above red and green) that accept any
+  reasonable reading of an inherently fuzzy phrase. Changing anything the
+  phrase did not ask for is a fail. The specs are versioned in
+  `eval/phrases.jsonl` for anyone to audit.
 - **Out-of-range requests clamp; off-topic requests refuse.** "Speed of a
   million" becomes the schema maximum (5.0); "write me a haiku" changes
   nothing. Both behaviours are part of the prompt contract and both are
@@ -137,7 +138,8 @@ src/scenedirector/   schema (single source of truth), director (Claude call +
                      pytest-able
 td_bridge/           the one thin file that knows TouchDesigner op() paths -
                      pasted into a Text DAT, ~50 lines
-eval/                18-phrase golden set + deterministic scorer -> results.json
+eval/                18-phrase golden set + deterministic scorer
+                     -> results/<model>.json
 tests/               schema invariants, seeded-bad-output gate tests,
                      mocked-API director contract, recap verification
 docs/                step-by-step TouchDesigner build guide + running build log

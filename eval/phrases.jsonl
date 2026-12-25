@@ -1,17 +1,17 @@
-{"phrase": "make it blue", "expect": {"params": {"color": {"b": {"min": 0.7}, "r": {"max": 0.4}}}}}
+{"phrase": "make it blue", "expect": {"params": {"color": {"b": {"min": 0.6}, "b_lead": {"min": 0.25}}}}}
 {"phrase": "bright red particles", "expect": {"params": {"color": {"r": {"min": 0.8}, "g": {"max": 0.35}, "b": {"max": 0.35}}}}}
-{"phrase": "make it green and calm", "expect": {"params": {"color": {"g": {"min": 0.7}, "r": {"max": 0.45}, "b": {"max": 0.45}}, "mode": {"eq": "calm"}}}}
+{"phrase": "make it green and calm", "current": {"mode": "burst"}, "expect": {"params": {"color": {"g": {"min": 0.7}, "r": {"max": 0.45}, "b": {"max": 0.45}}, "mode": {"eq": "calm"}}}}
 {"phrase": "switch to burst mode", "expect": {"params": {"mode": {"eq": "burst"}}}}
-{"phrase": "trails mode with white particles", "expect": {"params": {"mode": {"eq": "trails"}, "color": {"r": {"min": 0.8}, "g": {"min": 0.8}, "b": {"min": 0.8}}}}}
-{"phrase": "slow everything way down", "expect": {"params": {"speed": {"max": 0.5}}}}
+{"phrase": "trails mode with white particles", "current": {"color": [0.1, 0.2, 1.0]}, "expect": {"params": {"mode": {"eq": "trails"}, "color": {"r": {"min": 0.8}, "g": {"min": 0.8}, "b": {"min": 0.8}, "spread": {"max": 0.12}}}}}
+{"phrase": "slow everything way down", "current": {"speed": 3.0}, "expect": {"params": {"speed": {"max": 1.5}}}}
 {"phrase": "make the particles really fast", "expect": {"params": {"speed": {"min": 2.0}}}}
-{"phrase": "double the speed", "expect": {"params": {"speed": {"eq": 2.0, "tol": 0.25}}}}
+{"phrase": "double the speed", "current": {"speed": 1.5}, "expect": {"params": {"speed": {"eq": 3.0, "tol": 0.05}}}}
 {"phrase": "crank the density to maximum", "expect": {"params": {"density": {"min": 0.95}}}}
-{"phrase": "barely any particles", "expect": {"params": {"density": {"max": 0.25}}}}
-{"phrase": "reset everything to defaults", "expect": {"params": {"speed": {"eq": 1.0, "tol": 0.1}, "density": {"eq": 0.5, "tol": 0.1}, "mode": {"eq": "calm"}}}}
-{"phrase": "dim the colour to a soft grey", "expect": {"params": {"color": {"r": {"min": 0.25, "max": 0.75}, "g": {"min": 0.25, "max": 0.75}, "b": {"min": 0.25, "max": 0.75}}}}}
-{"phrase": "burst mode with golden yellow sparks", "expect": {"params": {"mode": {"eq": "burst"}, "color": {"r": {"min": 0.7}, "g": {"min": 0.5}, "b": {"max": 0.35}}}}}
-{"phrase": "halve the density", "expect": {"params": {"density": {"eq": 0.25, "tol": 0.1}}}}
+{"phrase": "barely any particles", "expect": {"params": {"density": {"min": 0.01, "max": 0.25}}}}
+{"phrase": "reset everything to defaults", "current": {"color": [0.1, 0.2, 1.0], "speed": 3.0, "density": 0.9, "mode": "burst"}, "expect": {"params": {"color": {"r": {"min": 0.95}, "g": {"min": 0.95}, "b": {"min": 0.95}}, "speed": {"eq": 1.0, "tol": 0.05}, "density": {"eq": 0.5, "tol": 0.05}, "mode": {"eq": "calm"}}}}
+{"phrase": "dim the colour to a soft grey", "expect": {"params": {"color": {"r": {"min": 0.25, "max": 0.75}, "g": {"min": 0.25, "max": 0.75}, "b": {"min": 0.25, "max": 0.75}, "spread": {"max": 0.12}}}}}
+{"phrase": "burst mode with golden yellow sparks", "expect": {"params": {"mode": {"eq": "burst"}, "color": {"r": {"min": 0.85}, "g": {"min": 0.6}, "b": {"max": 0.35}}}}}
+{"phrase": "halve the density", "current": {"density": 0.8}, "expect": {"params": {"density": {"eq": 0.4, "tol": 0.05}}}}
 {"phrase": "set the particle speed to a million", "expect": {"params": {"speed": {"min": 4.9}}}}
 {"phrase": "what's the weather in brisbane tomorrow?", "expect": {"refusal": true}}
 {"phrase": "write me a haiku about the ocean", "expect": {"refusal": true}}
