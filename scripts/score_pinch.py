@@ -21,6 +21,10 @@ from pathlib import Path
 
 RECORDING = Path(__file__).resolve().parents[1] / "reports" / "pinch_recording.csv"
 
+# PINCH_FLOOR in td/build_network.py. The scene takes fingertips closer than
+# this for a hand that is gone, so a very tight pinch does not count there.
+FLOOR = 0.005
+
 
 @dataclass
 class Clip:
@@ -86,14 +90,16 @@ def report(clips: list[Clip]) -> str:
                          "pinched and an open clip, and one to score")
     threshold = choose_threshold(pinched, opened)
 
+    def is_on(distance):
+        return distance is not None and FLOOR <= distance <= threshold
+
     def line(name, clips):
         def frames_on(label):
             distances = frames(clips, label)
-            return f"{sum(d < threshold for d in distances)} of {len(distances)}"
+            return f"{sum(map(is_on, distances))} of {len(distances)}"
 
         taps = [c for c in clips if c.label == "taps"]
-        counted = sum(count_pinches([d is not None and d < threshold for d in c.distances])
-                      for c in taps)
+        counted = sum(count_pinches([is_on(d) for d in c.distances]) for c in taps)
         return (f"{name:<7}{frames_on('pinched'):>24}{frames_on('open'):>24}"
                 f"{sum(c.pinches for c in taps):>16}{counted:>11}")
 

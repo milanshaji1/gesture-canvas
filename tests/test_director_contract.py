@@ -52,7 +52,6 @@ def test_current_state_reaches_the_model(fake_api):
     assert '"speed": 2.0' in user_msg
 
 
-
 # --- when the API does not give a usable reply -------------------------------
 
 

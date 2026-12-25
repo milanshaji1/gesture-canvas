@@ -62,6 +62,18 @@ def test_too_little_to_score_is_an_error(clips):
         report(clips)
 
 
+def test_the_trigger_scored_is_the_one_in_the_scene(studio):
+    """That one takes fingertips closer than its floor for a hand that is gone."""
+    scene = runpy.run_path(str(studio.clone / "td" / "build_network.py"))
+    assert score_pinch.FLOOR == scene["PINCH_FLOOR"]
+    tight = score_pinch.FLOOR / 2
+    lines = report([
+        *SESSION_A, clip("b", "pinched", [0.05, tight]),
+        clip("b", "taps", [0.4, 0.05, tight, 0.05], pinches=1),
+    ]).splitlines()
+    assert lines[-3].split() == "all 1 of 2 0 of 0 1 2".split()
+
+
 def test_a_recording_can_be_scored(studio):
     """From made-up hands at the webcam, through the CSV file, to the table."""
     def hand(distance):

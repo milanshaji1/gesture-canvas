@@ -58,10 +58,11 @@ HANDS_CHOP = '/project1/hand_tracking/h1/out1'
 INDEX_TIP = 'h1:index_finger_tip'
 THUMB_TIP = 'h1:thumb_tip'
 
-# Pinch calibration, measured 2026-07-05 from 1,847 recorded frames:
-# pinch cluster 0.017-0.06, open-hand cluster 0.36-0.45. Validated 531/531
-# pinch frames trigger, 0/805 open, 0/4598 no-hand. The floor rejects the
-# no-hand case (landmarks read exactly 0.0 -> distance 0).
+# Pinch calibration, from 1,847 frames recorded on 2026-07-05: 0.017-0.06 with
+# the fingers together, 0.36-0.45 with the hand open. How far the hand was from
+# the camera was not written down, and it matters: scripts/score_pinch.py sets
+# this again from a new recording. The floor rejects the no-hand case
+# (landmarks read exactly 0.0 -> distance 0).
 PINCH_FLOOR, PINCH_THRESH = 0.005, 0.11
 
 # Circle size mapping: clamp hand aperture to [pinched, open], remap to radius.
