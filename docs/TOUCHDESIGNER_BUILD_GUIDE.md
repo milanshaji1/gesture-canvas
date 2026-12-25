@@ -19,12 +19,12 @@ runpy.run_path(clone + '/td/build_network.py')['build_all']()   # rebuilds every
 runpy.run_path(clone + '/td/verify_network.py')                 # once the webcam picture is showing
 ```
 
-- **[td/build_network.py](../td/build_network.py)** — the source of truth.
+- **[td/build_network.py](../td/build_network.py)**: the source of truth.
   `build_all()` is idempotent (replaces existing ops, reuses the heavy
   plugin), and strips superseded ops each run. If a step fails it names the
   step and saves nothing. The saved `.toe` is a build artifact and is
   gitignored (it embeds the 170 MB plugin).
-- **[td/verify_network.py](../td/verify_network.py)** — asserts that every
+- **[td/verify_network.py](../td/verify_network.py)**: asserts that every
   expected op exists, nothing has cook errors, the derived channels exist,
   every driven parameter evaluates to a number, and the output is not black.
   Re-run it after any change.
@@ -34,7 +34,7 @@ runpy.run_path(clone + '/td/verify_network.py')                 # once the webca
 
 The rest of this guide explains what each part *does* and how to build it by
 hand if you prefer to learn the tool that way. Re-read [SCOPE.md](../SCOPE.md)
-whenever you feel the pull to add rings/second hands/text labels.
+whenever you feel the pull to add rings or text labels.
 
 ---
 
@@ -250,19 +250,19 @@ file holds landmark coordinates only, no pictures.
 - Script the 30-60s video to narrate the build's own arc: (1) hand moves the
   scene → (2) pinch bursts particles → (3) typed "burst mode, golden sparks"
   visibly restyles it → (4) **show a refusal/rejection on screen**. The gate
-  is the differentiator, so put it in the video.
+  is the point of the project, so put it in the video.
 - QuickTime screen recording (or OBS) + webcam PiP if possible so viewers see
   hands and screen together.
 - Open the **Performance Monitor** (`Alt+Y`) once while recording and note
-  the FPS — that's the measured frame-rate number for RESUME_BULLETS.md.
+  the FPS for the README's Results section.
 - Save as `media/demo.mp4` (keep < ~50 MB in the repo; host on YouTube/Drive
   and link from the README if bigger).
-- Then run `make eval` once more and fill README "Results" +
-  RESUME_BULLETS.md placeholders from `eval/results/<model>.json`.
+- Then run `make eval` once more and fill README "Results" from
+  `eval/results/<model>.json`.
 
 ---
 
-## Build log (append as you go — war stories make the README credible)
+## Build log
 
 - **2026-07-05** — repo scaffolded: scenedirector package (director,
   validator, recap, session log, CLI), 18-phrase eval set, tests, this guide.
@@ -271,7 +271,7 @@ file holds landmark coordinates only, no pictures.
   by hand: `td/build_network.py` constructs the whole graph (scene state,
   trails render chain, MediaPipe load, hand wiring) via the Textport, with
   every step logged to `td/build_log.txt` and verified by pixel sampling.
-  Saved as `td/gesture_canvas.toe`. War stories worth keeping:
+  Saved as `td/gesture_canvas.toe`. Worth remembering:
   (1) TD wires only connect siblings — a cross-COMP `connect()` fails
   *silently*; reaching into `hand_tracking/h1/out1` needs the Select CHOP's
   path-based `chop` parameter. (2) `Connector.connect()` rejects COMP-to-COMP
@@ -321,3 +321,7 @@ file holds landmark coordinates only, no pictures.
   units are offsets from center (+-0.5), not 0..1, and equal radius values
   already render a true circle (254x254px measured)** — adding a 16:9
   aspect factor is what *creates* an oval.
+- **2026-12-25 (build from any clone).** The scripts find the repo by
+  themselves, a failed build is not saved, the checker looks at the picture,
+  and `pinch_log` writes pinches to the session log. So far this has run on the
+  stand-in in `tests/fake_td.py`, not in TouchDesigner.

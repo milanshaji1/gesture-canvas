@@ -1,4 +1,5 @@
 """What the files in the repo say about each other has to stay true."""
+import shutil
 import subprocess
 
 import pytest
@@ -23,6 +24,24 @@ def test_no_home_paths(tracked):
     home = "/" + "Users/"  # in two parts, so that this file passes
     assert [name for name in tracked
             if home in (REPO_ROOT / name).read_text(encoding="utf-8", errors="ignore")] == []
+
+
+def test_public_docs_hold_no_notes_to_self(tracked):
+    private = "RESUME_BULLETS"  # .gitignore keeps this file off GitHub
+    assert [name for name in tracked if name.endswith(".md")
+            and private in (REPO_ROOT / name).read_text(encoding="utf-8")] == []
+
+
+def test_setup_says_which_python_it_needs(tmp_path):
+    """pip's own message on an old Python is about a missing setup.py."""
+    shutil.copy(REPO_ROOT / "Makefile", tmp_path)
+    old = tmp_path / "old-python"
+    old.write_text('#!/bin/sh\n[ "$1" = -V ] && echo Python 3.9.6 && exit\nexit 1\n')
+    old.chmod(0o755)
+    run = subprocess.run(["make", "setup", f"PYTHON={old}"], cwd=tmp_path, capture_output=True, text=True)
+    assert run.returncode != 0
+    assert "needs Python 3.11 or later" in run.stdout
+    assert "is Python 3.9.6" in run.stdout
 
 
 def test_repo_map_is_complete_and_true(tracked):
