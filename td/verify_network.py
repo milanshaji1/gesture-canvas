@@ -28,7 +28,8 @@ EXPECTED_OPS = [
     'gesture_exec', 'gesture_name',
     'scene_params', 'scene_mode', 'claude_director', 'calib',
     'dot', 'fb', 'decay', 'swirl', 'comp',
-    'particles', 'particles/particlesGpu', 'particles_out', 'fx', 'zoom',
+    'particles', 'particles/particlesGpu', 'particle_cam', 'particles_out',
+    'fx', 'zoom',
     'cam_bg', 'comp_final', 'out_final',
 ]
 EXPECTED_CHANNELS = {
@@ -42,6 +43,7 @@ DRIVEN_PARAMS = [
     ('dot', 'centerx'), ('dot', 'centery'),
     ('dot', 'radiusx'), ('dot', 'radiusy'),
     ('dot', 'fillcolorr'), ('decay', 'brightness1'), ('swirl', 'rotate'),
+    ('particle_cam', 'orthowidth'),
     ('particles/particlesGpu', 'Tx'), ('particles/particlesGpu', 'Birth'),
     ('particles/particlesGpu', 'Turbmag'), ('particles/particlesGpu', 'Color1r'),
 ]

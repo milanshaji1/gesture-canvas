@@ -36,6 +36,8 @@
 #                                         particle world mapping)
 #   RENDER     dot -> fb/decay/swirl/comp circle cursor + feedback trails
 #              particles (particlesGpu)   GPU sparks from the pinch midpoint
+#              particle_cam               looks straight at them, so that they
+#                                         are drawn where the circle is
 #              fx -> zoom                 trails+particles, two-hand span zoom
 #              cam_bg -> comp_final       composited over the dimmed live webcam
 #              out_final                  final output
@@ -151,9 +153,9 @@ def build_state():
     director = mk(textDAT, 'claude_director', x=-600, y=200)
     director.text = bridge_script('td_text_dat_snippet.py')
 
-    # dot_center = offset + scale * (pinch_pos - center); wscale/wscaley map
-    # the +-0.5 screen space into particle world units. Tune while watching
-    # the composited output, then bake the values here.
+    # dot_center = offset + scale * (pinch_pos - center). Tune while watching
+    # the composited output, then bake the values here. wscale x wscaley is
+    # what the particle camera sees, in its own units. Keep the two at 16:9.
     calib = mk(constantCHOP, 'calib', x=-600, y=100)
     for i, (name, value) in enumerate(
         [('xscale', 1.0), ('xoffset', 0.0), ('yscale', 1.0), ('yoffset', 0.0),
@@ -411,7 +413,19 @@ def build_particles():
     pg.par.Resolutionw, pg.par.Resolutionh = 1280, 720
     pg.par.Maxparticles = 4000
     pg.par.Life, pg.par.Lifevariance = 1.2, 0.5
-    pg.par.Particlesizemin, pg.par.Particlesizemax = 2, 9
+
+    # The component's own camera looks on from far away, at an angle, and shows
+    # a wireframe box. This one looks straight at wscale x wscaley units, so a
+    # spark that starts at the circle is drawn at the circle.
+    cam = mk(cameraCOMP, 'particle_cam', x=-400, y=-420)
+    cam.par.tz = 5
+    set_menu(cam.par.projection, 'ortho')
+    set_menu(cam.par.orthoorigin, 'center')
+    cam.par.orthowidth.expr = "op('/project1/calib')['wscale']"
+    pg.par.Camera = cam.path
+    pg.par.Displaybounds = False
+    # size 1 is 0.1 units, 40 of the 1280 pixels, so sparks are 4 to 16 across
+    pg.par.Particlesizemin, pg.par.Particlesizemax = 0.1, 0.4
 
     # emit from a point that mirrors the circle's (calib-corrected) position;
     # wscale/wscaley map the +-0.5 screen space into particle world units

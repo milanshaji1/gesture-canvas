@@ -54,6 +54,24 @@ def test_checker_wants_a_picture(studio, brightness, failures):
     assert studio.check()["failures"] == failures
 
 
+@pytest.mark.parametrize("x", [0.05, 0.95])
+@pytest.mark.parametrize("y", [0.05, 0.95])
+def test_particles_use_scene_camera(studio, x, y):
+    """With the hand in any corner, the sparks start where the circle is. Both
+    are compared as offsets from the middle, in widths and heights of the frame."""
+    studio.build()
+    studio.op("pinch_pos").channels = {"px": x, "py": y}
+    circle, sparks = studio.op("dot").par, studio.op("particles/particlesGpu").par
+    camera = studio.op(sparks.Camera.val)
+    assert camera is not None and camera.type == "cameraCOMP"
+    assert (camera.par.projection.val, camera.par.orthoorigin.val) == ("ortho", "center")
+    width = float(camera.par.orthowidth)
+    height = width * 720 / 1280
+    assert float(sparks.Tx) / width == pytest.approx(float(circle.centerx))
+    assert float(sparks.Ty) / height == pytest.approx(float(circle.centery))
+    assert not sparks.Displaybounds.val  # a wireframe box round everything
+
+
 FIST, RELAXED = hand(set()), hand({"ring_finger", "pinky"})
 NO_HAND = [{}, dict.fromkeys(FIST, 0.0)]  # the plugin does one or the other
 

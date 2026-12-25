@@ -10,17 +10,22 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 OPERATOR_TYPES = """
-    chopexecuteDAT circleTOP compositeTOP constantCHOP executeDAT feedbackTOP
-    levelTOP limitCHOP logicCHOP mathCHOP nullCHOP nullTOP renameCHOP
-    selectCHOP selectTOP textDAT transformTOP
+    cameraCOMP chopexecuteDAT circleTOP compositeTOP constantCHOP executeDAT
+    feedbackTOP levelTOP limitCHOP logicCHOP mathCHOP nullCHOP nullTOP
+    renameCHOP selectCHOP selectTOP textDAT transformTOP
 """.split()
 
 MENUS = {  # what the scripts choose from, by parameter, as TouchDesigner has it
     "match": ["index", "name"],
+    "orthoorigin": ["bottomleft", "center"],
+    "projection": ["perspective", "ortho", "persporthoblend", "custommatrix"],
     "Shape": ["sphere", "box", "torus", "spheresurf", "boxsurf", "torussurf",
               "rectangle", "circle", "disc", "line"],
     "Webcam": ["FaceTime HD Camera"],
 }
+
+# How the particle component comes, for the settings that get in the way.
+PARTICLES = {"Camera": "./camera", "Displaybounds": True}
 
 
 class Par:
@@ -101,7 +106,9 @@ class Op:
             raise FileNotFoundError(path)
         component = self.create("COMP", Path(path).stem)
         # everything the scripts look for inside the three real components
-        component.create("COMP", "particlesGpu")
+        sparks = component.create("COMP", "particlesGpu")
+        for name, value in PARTICLES.items():
+            setattr(sparks.par, name, value)
         component.create("nullTOP", "video")
         component.create("COMP", "h1").create("nullCHOP", "out1")
         return component
