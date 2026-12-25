@@ -92,6 +92,34 @@ def test_no_sparks_without_a_hand(studio, no_hand):
     assert float(studio.op("particles/particlesGpu").par.Birth) == 0
 
 
+def test_every_scene_param_drives_particles(studio):
+    """Whatever a typed command changes has to show in the sparks."""
+    studio.build()
+    sparks = studio.op("particles/particlesGpu").par
+    apply_params = studio.op("claude_director").module.apply_params
+    before = float(sparks.Birth)
+    apply_params({"color": [0.0, 0.3, 1.0]})
+    assert [float(getattr(sparks, f"Color1{c}")) for c in "rgb"] == [0.0, 0.3, 1.0]
+    assert sparks.Colortype.val == "constant"  # the only one that is just Color1
+    assert sparks.Texture.val == "circle"  # the leaves are red, and would tint it
+    apply_params({"speed": 3.0})
+    assert float(sparks.Speed) == 3.0
+    apply_params({"density": 1.0})
+    assert float(sparks.Birth) == 2 * before
+    apply_params({"mode": "burst"})
+    assert float(sparks.Birth) == 6 * before
+
+
+def test_the_pool_has_room_for_the_most_sparks(studio):
+    """In a full pool, density and burst mode would make no difference."""
+    studio.build()
+    studio.op("gesture_state").channels = {"pinch": 1}
+    studio.op("claude_director").module.apply_params({"density": 1.0, "mode": "burst"})
+    sparks = studio.op("particles/particlesGpu").par
+    alive = float(sparks.Birth) * 60 * float(sparks.Life)
+    assert alive <= float(sparks.Maxparticles)
+
+
 def test_every_operator_is_used(studio):
     """By a wire, or by name in the parameters or the script of another one."""
     studio.build()

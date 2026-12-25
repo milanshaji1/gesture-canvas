@@ -394,9 +394,9 @@ def build_render():
 @logged
 def build_particles():
     """GPU particle system (TD's stock palette component) emitting from the
-    pinch midpoint. A pinch raises the emission rate, colour follows the
-    director palette, turbulence follows director speed. Wrapped with the
-    trails into an effect layer that the two-hand span zooms."""
+    pinch midpoint. A pinch raises the emission rate, and so do the director's
+    density and burst mode. Colour and speed are the director's too. Wrapped
+    with the trails into an effect layer that the two-hand span zooms."""
     old = P.op('particles')
     if old:
         old.destroy()
@@ -405,7 +405,10 @@ def build_particles():
     pg = wrap.op('particlesGpu')
 
     pg.par.Resolutionw, pg.par.Resolutionh = 1280, 720
-    pg.par.Maxparticles = 4000
+    # room for the most sparks at once, 19,008: 264 born per frame (see Birth),
+    # 60 frames a second, 1.2 seconds each. Speed makes no difference: at half
+    # speed they live twice as long, and half as many are born
+    pg.par.Maxparticles = 20000
     pg.par.Life, pg.par.Lifevariance = 1.2, 0.5
 
     # The component's own camera looks on from far away, at an angle, and shows
@@ -434,17 +437,25 @@ def build_particles():
         setattr(pg.par, f'Radius{axis}', 0.05)
         setattr(pg.par, f'Initial{axis}', 1)
     pg.par.Initialmagnitude = 10
-    pg.par.Turbmag.expr = "0.5 * op('/project1/scene_params')['speed']"
 
-    # born per frame: none without a hand, 4 with one, 44 while it pinches
-    pg.par.Birth.expr = ("(op('/project1/hand_on')[0] or 0)"
-                         " * (4 + 40 * (op('/project1/gesture_state')['pinch'] or 0))")
+    # born per frame: none without a hand, 4 with one, 44 while it pinches. That
+    # is at density 0.5, the default; burst mode has three times as many
+    pg.par.Birth.expr = (
+        "(op('/project1/hand_on')[0] or 0)"
+        " * (4 + 40 * (op('/project1/gesture_state')['pinch'] or 0))"
+        " * 2 * op('/project1/scene_params')['density']"
+        " * (3 if op('/project1/scene_mode').text.strip() == 'burst' else 1)"
+    )
+    # the component's own clock: sparks are born, move, fall and fade by it
+    pg.par.Speed.expr = "op('/project1/scene_params')['speed']"
 
-    for chan, alpha in (('1', 1.0), ('2', 0.0)):
-        getattr(pg.par, f'Color{chan}r').expr = "op('/project1/scene_params')['r']"
-        getattr(pg.par, f'Color{chan}g').expr = "op('/project1/scene_params')['g']"
-        getattr(pg.par, f'Color{chan}b').expr = "op('/project1/scene_params')['b']"
-        setattr(pg.par, f'Color{chan}a', alpha)
+    # as it comes, the component takes colours from an input that is not wired,
+    # and draws autumn leaves, which would tint any colour
+    set_menu(pg.par.Colortype, 'constant')
+    set_menu(pg.par.Texture, 'circle')
+    for chan in 'rgb':
+        getattr(pg.par, f'Color1{chan}').expr = f"op('/project1/scene_params')['{chan}']"
+    pg.par.Color1a = 1.0
 
     # effect layer = trails + particles, zoomed by the two-hand span.
     # The particle render lives one network deep and TD wires only connect

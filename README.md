@@ -110,8 +110,9 @@ The scene takes TouchDesigner, a webcam and a free plugin. Start with the
 
 - **No LLM in the frame loop.** A call per gesture would lag, so Claude only
   answers typed phrases. For now the scene does freeze while it waits for one.
-- **The sparks are not right yet.** They follow your hand and burst when you
-  pinch, but they keep their own colour, whatever you type.
+- **Not seen live yet.** In December 2026 the sparks got a camera that lines
+  them up with your hand, a burst when you pinch, and the colour, speed and
+  density you type. That is tested on a stand-in for TouchDesigner, not in it.
 - **I wrote the eval answers.** "Blue" means a blue channel of at least 0.6
   that is at least 0.25 above red and green. Changing something the phrase did
   not ask for is a fail. The rules are in `eval/phrases.jsonl`.

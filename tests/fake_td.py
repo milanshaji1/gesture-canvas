@@ -16,16 +16,20 @@ OPERATOR_TYPES = """
 """.split()
 
 MENUS = {  # what the scripts choose from, by parameter, as TouchDesigner has it
+    "Colortype": ["constant", "random", "source", "velocity", "turb", "ageL",
+                  "velocityL", "er", "eg", "eb", "ea"],
     "match": ["index", "name"],
     "orthoorigin": ["bottomleft", "center"],
     "projection": ["perspective", "ortho", "persporthoblend", "custommatrix"],
     "Shape": ["sphere", "box", "torus", "spheresurf", "boxsurf", "torussurf",
               "rectangle", "circle", "disc", "line"],
+    "Texture": ["square", "circle", "snow", "leaf", "char", "custom"],
     "Webcam": ["FaceTime HD Camera"],
 }
 
 # How the particle component comes, for the settings that get in the way.
-PARTICLES = {"Camera": "./camera", "Displaybounds": True}
+PARTICLES = {"Camera": "./camera", "Colortype": "source", "Displaybounds": True,
+             "Speed": 1, "Texture": "leaf"}
 
 
 class Par:

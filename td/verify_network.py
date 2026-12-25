@@ -45,7 +45,7 @@ DRIVEN_PARAMS = [
     ('dot', 'fillcolorr'), ('decay', 'brightness1'), ('swirl', 'rotate'),
     ('particle_cam', 'orthowidth'),
     ('particles/particlesGpu', 'Tx'), ('particles/particlesGpu', 'Birth'),
-    ('particles/particlesGpu', 'Turbmag'), ('particles/particlesGpu', 'Color1r'),
+    ('particles/particlesGpu', 'Speed'), ('particles/particlesGpu', 'Color1r'),
 ]
 
 
