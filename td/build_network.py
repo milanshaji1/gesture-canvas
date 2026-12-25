@@ -20,10 +20,10 @@
 #              sel_index, sel_thumb       hand 1 fingertips (path-based selects)
 #              pinch_delta -> pinch_dist  thumb-index distance
 #              pinch_on -> pinch_name     calibrated pinch trigger -> gesture_state
+#                                         (sets how many sparks are born)
 #              pinch_log                  writes each pinch to the session log
 #              pinch_mid -> pinch_pos     pinch midpoint 'px','py' (emitter anchor)
 #              dist_clamp -> circle_size  hand aperture -> circle radius
-#              aperture01                 hand aperture 0..1 (particle birth rate)
 #              hand_on                    1 while hand 1 is tracked, else 0
 #              sel_*2 / pinch_pos2 /      hand 2 mirror of the above
 #                hand2_on
@@ -80,7 +80,7 @@ SPAN_CLAMP = (0.15, 0.85)
 
 # Superseded ops from earlier iterations, removed on every build.
 LEGACY = ('hand_default', 'hand_pos', 'gesture_default', 'sel_hand',
-          'remap_hand', 'meas', 'pinch_trail', 'cal_exec')
+          'remap_hand', 'meas', 'pinch_trail', 'cal_exec', 'aperture01')
 
 P = op('/project1')
 
@@ -287,12 +287,6 @@ def build_tracking():
     hon.par.convert = 'pos'
     hon.par.chanop = 'or'
 
-    # normalised hand aperture 0..1 (drives particle emission rate)
-    ap = mk(mathCHOP, 'aperture01', x=-340, y=-120)
-    ap.inputConnectors[0].connect(P.op('dist_clamp'))
-    ap.par.fromrange1, ap.par.fromrange2 = DIST_SPAN
-    ap.par.torange1, ap.par.torange2 = 0.0, 1.0
-
     # --- hand 2: second pinch midpoint + presence + two-hand span ---
     h2 = HANDS_CHOP.replace('/h1/', '/h2/')
     sel_i2 = mk(selectCHOP, 'sel_index2', x=-950, y=120)
@@ -400,7 +394,7 @@ def build_render():
 @logged
 def build_particles():
     """GPU particle system (TD's stock palette component) emitting from the
-    pinch midpoint. Emission rate follows hand aperture, colour follows the
+    pinch midpoint. A pinch raises the emission rate, colour follows the
     director palette, turbulence follows director speed. Wrapped with the
     trails into an effect layer that the two-hand span zooms."""
     old = P.op('particles')
@@ -427,20 +421,24 @@ def build_particles():
     # size 1 is 0.1 units, 40 of the 1280 pixels, so sparks are 4 to 16 across
     pg.par.Particlesizemin, pg.par.Particlesizemax = 0.1, 0.4
 
-    # emit from a point that mirrors the circle's (calib-corrected) position;
-    # wscale/wscaley map the +-0.5 screen space into particle world units
-    set_menu(pg.par.Shape, 'point', 'sphere')
+    # emit from a small ball that mirrors the circle's (calib-corrected)
+    # position; wscale/wscaley map the +-0.5 screen space into particle world
+    # units
+    set_menu(pg.par.Shape, 'sphere')
     pg.par.Tx.expr = "op('/project1/dot').par.centerx * op('/project1/calib')['wscale']"
     pg.par.Ty.expr = "op('/project1/dot').par.centery * op('/project1/calib')['wscaley']"
 
-    # birth only while a hand is tracked; more open hand = more particles
-    pg.par.Birth.expr = ("op('/project1/hand_on')[0]"
-                         " * (40 + 900 * op('/project1/aperture01')[0])")
-
-    # sparks: a little initial kick, chaos from the director's speed param
-    pg.par.Initialmagnitude = 0.35
-    pg.par.Initialturbulence = 0.4
+    # each spark flies out from the middle of the ball, at up to 0.05 * 10
+    # units a second (Initialx, y and z are 0 in the component: no push at all)
+    for axis in 'xyz':
+        setattr(pg.par, f'Radius{axis}', 0.05)
+        setattr(pg.par, f'Initial{axis}', 1)
+    pg.par.Initialmagnitude = 10
     pg.par.Turbmag.expr = "0.5 * op('/project1/scene_params')['speed']"
+
+    # born per frame: none without a hand, 4 with one, 44 while it pinches
+    pg.par.Birth.expr = ("(op('/project1/hand_on')[0] or 0)"
+                         " * (4 + 40 * (op('/project1/gesture_state')['pinch'] or 0))")
 
     for chan, alpha in (('1', 1.0), ('2', 0.0)):
         getattr(pg.par, f'Color{chan}r').expr = "op('/project1/scene_params')['r']"

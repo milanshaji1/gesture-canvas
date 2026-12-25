@@ -67,6 +67,15 @@ class Channel(float):
         return channel
 
 
+class Input:
+    """One input of an operator, and what is wired to it."""
+
+    source: Op | None = None
+
+    def connect(self, source: Op):
+        self.source = source
+
+
 class Op:
     """An operator. A component is an operator that has children."""
 
@@ -77,10 +86,9 @@ class Op:
         self.text = ""
         self.channels: dict[str, float] = {}
         self.width, self.height, self.brightness = 1280, 720, 0.5
-        self.inputConnectors = [SimpleNamespace(connect=lambda source: None)] * 3
-        self.outputConnectors = [
-            SimpleNamespace(outOP=SimpleNamespace(name="hands"), connect=lambda target: None)
-        ]
+        self.inputConnectors = [Input() for _ in range(3)]
+        self.outputConnectors = [SimpleNamespace(
+            outOP=SimpleNamespace(name="hands"), connect=lambda target: target.connect(self))]
 
     @property
     def path(self) -> str:
@@ -112,6 +120,9 @@ class Op:
         component.create("nullTOP", "video")
         component.create("COMP", "h1").create("nullCHOP", "out1")
         return component
+
+    def pars(self) -> list[Par]:
+        return [par for par in vars(self.par).values() if isinstance(par, Par)]
 
     def errors(self) -> str:
         return ""

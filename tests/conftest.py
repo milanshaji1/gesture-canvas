@@ -86,7 +86,7 @@ def fake_api(monkeypatch, clock):
 TRACKING = {  # what the tracking puts out with one open hand in the middle
     "hand_on": {"dx": 1}, "hand2_on": {"dx": 0}, "gesture_state": {"pinch": 0},
     "pinch_pos": {"px": 0.5, "py": 0.5}, "pinch_pos2": {"p2x": 0, "p2y": 0},
-    "circle_size": {"dx": 0.06}, "aperture01": {"dx": 1}, "span_norm": {"dx": 0},
+    "circle_size": {"dx": 0.06}, "span_norm": {"dx": 0},
 }
 
 

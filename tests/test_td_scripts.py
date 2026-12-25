@@ -3,6 +3,7 @@
 This proves the scripts run anywhere and set what they should. How the scene
 looks still takes TouchDesigner, a webcam and a person.
 """
+import re
 import shutil
 
 import pytest
@@ -70,6 +71,44 @@ def test_particles_use_scene_camera(studio, x, y):
     assert float(sparks.Tx) / width == pytest.approx(float(circle.centerx))
     assert float(sparks.Ty) / height == pytest.approx(float(circle.centery))
     assert not sparks.Displaybounds.val  # a wireframe box round everything
+
+
+def test_pinch_raises_birth(studio):
+    studio.build()
+    sparks = studio.op("particles/particlesGpu").par
+    resting = float(sparks.Birth)
+    studio.op("gesture_state").channels = {"pinch": 1}
+    assert float(sparks.Birth) >= 10 * resting > 0
+    # each spark leaves the middle of the ball it starts in, this fast
+    assert all(float(getattr(sparks, f"Radius{axis}")) * float(getattr(sparks, f"Initial{axis}"))
+               * float(sparks.Initialmagnitude) > 0 for axis in "xyz")
+
+
+@pytest.mark.parametrize("no_hand", [{}, {"dx": 0}], ids=["no channels", "all zero"])
+def test_no_sparks_without_a_hand(studio, no_hand):
+    studio.build()
+    studio.op("hand_on").channels = no_hand
+    studio.op("gesture_state").channels = {}
+    assert float(studio.op("particles/particlesGpu").par.Birth) == 0
+
+
+def test_every_operator_is_used(studio):
+    """By a wire, or by name in the parameters or the script of another one."""
+    studio.build()
+    families = {op.name: [op, *op.children] for op in studio.scene.children}
+
+    def uses(reader, name):
+        text = reader.text + "".join(par.expr or repr(par.val) for par in reader.pars())
+        return (any(wire.source in families[name] for wire in reader.inputConnectors)
+                or re.search(rf"['\"/]{name}['\"/]", text))
+
+    unused = {name for name in families if not any(
+        uses(reader, name) for other in families if other != name for reader in families[other])}
+    assert unused == {
+        "gesture_exec", "pinch_log",  # TouchDesigner runs these
+        "out_final",  # and shows this
+        "pinch_pos2",  # the second hand, which only the zoom follows so far
+    }
 
 
 FIST, RELAXED = hand(set()), hand({"ring_finger", "pinky"})
