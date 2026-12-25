@@ -60,6 +60,23 @@ def test_malformed_json_is_blocked():
     assert "JSON" in result.error
 
 
+def test_huge_integer_is_rejected():
+    result = validate_directive('{"speed": ' + "9" * 5000 + "}")
+    assert not result.ok and result.error
+
+
+def test_deep_nesting_is_rejected():
+    result = validate_directive("[" * 100_000 + "]" * 100_000)
+    assert not result.ok and result.error
+
+
+def test_duplicate_key_is_rejected():
+    """Python keeps the last of two values, so the 9000 would go unnoticed."""
+    result = validate_directive('{"speed": 9000, "speed": 2.0}')
+    assert not result.ok
+    assert "'speed' is given more than once" in failure_report(result)
+
+
 def test_non_object_json_is_blocked():
     result = validate_directive("[1, 2, 3]")
     assert not result.ok

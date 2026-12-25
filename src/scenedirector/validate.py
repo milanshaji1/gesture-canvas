@@ -97,13 +97,22 @@ def _check_field(name: str, value) -> FieldCheck:
     return check
 
 
+def _no_repeats(pairs: list[tuple[str, object]]) -> dict:
+    data: dict = {}
+    for name, value in pairs:
+        if name in data:
+            raise ValueError(f"{name!r} is given more than once")
+        data[name] = value
+    return data
+
+
 def validate_directive(raw: str) -> ValidationResult:
     """Parse and schema-check the model's raw output. Reject before apply."""
     result = ValidationResult()
     text = _FENCE_RE.sub("", str(raw)).strip()
     try:
-        data = json.loads(text)
-    except (json.JSONDecodeError, TypeError) as e:
+        data = json.loads(text, object_pairs_hook=_no_repeats)
+    except (ValueError, TypeError, RecursionError) as e:
         result.error = f"not valid JSON: {e}"
         return result
     if not isinstance(data, dict):
