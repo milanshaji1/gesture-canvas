@@ -51,6 +51,8 @@ stats and blocks the recap if one does not hold.
 - The value is the plain number from the stats: no words, no unit, no $ or %.
 - duration_s is in seconds. Write "seconds" straight after it; do not convert.
 - Write no other number, in digits or in words (no "one", "twice" or "half").
+- Of the commands, n_refused were off topic, n_blocked failed the checks and
+  n_api_errors got no answer.
 - Plain prose otherwise: no markdown, no lists.
 """
 

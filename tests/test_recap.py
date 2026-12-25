@@ -15,7 +15,7 @@ def build_log(tmp_path):
     for _ in range(3):
         log_event("pinch", path=path)
     log_event("command", path=path, text="make it blue", applied=True)
-    log_event("command", path=path, text="order a pizza", applied=False)
+    log_event("command", path=path, text="order a pizza", applied=False, refused=True)
     return path
 
 
@@ -24,7 +24,7 @@ def test_stats_computed_from_log(tmp_path):
     assert stats["n_pinches"] == 3
     assert stats["n_commands"] == 2
     assert stats["n_applied"] == 1
-    assert stats["n_rejected"] == 1
+    assert stats["n_refused"] == 1
     assert stats["n_events"] == 5
 
 

@@ -55,11 +55,13 @@ def run_directive(text: str) -> None:
               f"{'cost unknown' if cost is None else f'${cost}'})")
     elif result.refused:
         print(f"refused: {result.error}")
+    elif result.api_error:
+        print(f"no answer (nothing applied): {result.error}")
     else:
         print(f"REJECTED (nothing applied): {result.error}")
     session_log.log_event(
-        "command", text=text, applied=result.ok,
-        refused=result.refused, error=result.error,
+        "command", text=text, applied=result.ok, refused=result.refused,
+        api_error=result.api_error, error=result.error,
     )
 
 
