@@ -18,6 +18,51 @@ render **after** passing a strict schema gate.
 > re-execution: unknown parameters, wrong types, out-of-range values, or
 > malformed JSON reject the whole directive.
 
+## Try it in a minute
+
+This needs Python 3.11 or later. It does not need TouchDesigner, a webcam or
+an API key.
+
+```bash
+git clone https://github.com/milanshaji1/gesture-canvas
+cd gesture-canvas
+make setup demo
+```
+
+```
+The model replies are written by hand, so this needs no API key.
+The checks are the ones that run live.
+
+"burst mode with golden yellow sparks"
+  model     {"mode": "burst", "color": [1.0, 0.84, 0.0]}
+  applied   {"mode": "burst", "color": [1.0, 0.84, 0.0]}
+
+"cover it in glitter"
+  model     {"glitter": 0.9}
+  check     glitter: unknown parameter 'glitter' - not in the schema
+  model     {"density": 0.9}
+  applied   {"density": 0.9}
+
+"go as fast as you can"
+  model     {"speed": 9000}
+  check     speed: speed=9000 outside allowed range [0.1, 5.0]
+  model     {"speed": "maximum"}
+  check     speed must be a number, got str
+  blocked   nothing changes
+
+"what's the weather in Brisbane tomorrow?"
+  model     {"refusal": "not about the scene"}
+  refused   nothing changes
+
+scene now: {"color": [1.0, 0.84, 0.0], "speed": 1.0, "density": 0.9, "mode": "burst"}
+
+a recap of reports/session_logs/session_20260710.jsonl
+  model     You pinched 12 times in {{163.3|duration_s}} seconds.
+  check     12: figure written without a valid citation
+  model     You made {{3|n_events}} gestures in {{163.3|duration_s}} seconds.
+  shown     You made 3 gestures in 163.3 seconds.
+```
+
 ## Architecture
 
 Two loops, deliberately decoupled:
@@ -136,14 +181,16 @@ src/scenedirector/   schema (single source of truth), director (Claude call +
                      repair round), validator (reject-before-apply), session
                      log, verified recap, CLI - zero TD dependency, fully
                      pytest-able
-td_bridge/           the one thin file that knows TouchDesigner op() paths -
-                     pasted into a Text DAT, ~50 lines
+td/                  builds the TouchDesigner network from a script, and
+                     checks the result
+td_bridge/           the two scripts that run inside that network: gestures
+                     each frame, and typed directions
 eval/                18-phrase golden set + deterministic scorer
                      -> results/<model>.json
 tests/               schema invariants, seeded-bad-output gate tests,
                      mocked-API director contract, recap verification
 docs/                step-by-step TouchDesigner build guide + running build log
-media/               demo video
+reports/             the log of one session, used by the demo
 ```
 
 ---

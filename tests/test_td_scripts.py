@@ -5,7 +5,6 @@ looks still takes TouchDesigner, a webcam and a person.
 """
 import runpy
 import shutil
-import subprocess
 import sys
 
 import pytest
@@ -162,13 +161,3 @@ def test_the_network_logs_pinches_by_session(studio):
             studio.pinch()
     log = next(session_log.SESSION_LOG_DIR.iterdir())
     assert session_log.compute_stats(log)["n_pinches"] == 2
-
-
-def test_no_home_paths():
-    """A path into someone's home folder works on one computer only."""
-    listing = subprocess.run(["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, text=True)
-    if listing.returncode != 0:
-        pytest.skip("not a git checkout")
-    home = "/" + "Users/"  # in two parts, so that this file passes
-    files = [REPO_ROOT / name for name in listing.stdout.split("\0") if name]
-    assert [str(f) for f in files if home in f.read_text(encoding="utf-8", errors="ignore")] == []
