@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from scenedirector.director import UsageTracker
+from scenedirector.director import ApiError, UsageTracker, response_text, stopped_early
 from scenedirector.session_log import compute_stats
 from scenedirector.validate import values_match
 
@@ -145,10 +145,13 @@ def generate_recap(log_path, tracker: UsageTracker | None = None) -> RecapResult
     messages = [{"role": "user", "content": f"SESSION STATS: {json.dumps(stats)}"}]
     text, citations = "", []
     for attempt in range(2):  # draft + one repair round, then block
-        data = tracker.create(system=RECAP_SYSTEM, messages=messages)
-        text = "".join(
-            b["text"] for b in data.get("content", []) if b["type"] == "text"
-        ).strip()
+        try:
+            data = tracker.create(system=RECAP_SYSTEM, messages=messages)
+        except ApiError as e:
+            return RecapResult(error=f"API error: {e}", usage=tracker.summary())
+        if reason := stopped_early(data):
+            return RecapResult(error=reason, usage=tracker.summary())
+        text = response_text(data)
         citations = verify_recap(text, stats)
         if citations and all(c.ok for c in citations):
             return RecapResult(
@@ -156,7 +159,8 @@ def generate_recap(log_path, tracker: UsageTracker | None = None) -> RecapResult
                 usage=tracker.summary(),
             )
         if attempt == 0:
-            messages.append({"role": "assistant", "content": text})
+            if text:  # the API rejects a request that holds an empty message
+                messages.append({"role": "assistant", "content": text})
             messages.append({
                 "role": "user",
                 "content": (

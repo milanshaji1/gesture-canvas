@@ -1,7 +1,11 @@
 """Session-log stats and recap verification - including the seeded wrong
 count that proves the recap gate blocks unverified figures."""
-import pytest
+import json
 
+import pytest
+from conftest import FakeResponse, api_failure
+
+from scenedirector import cli
 from scenedirector.recap import generate_recap, render_recap, verify_recap
 from scenedirector.session_log import compute_stats, log_event
 
@@ -161,3 +165,18 @@ def test_recap_with_an_uncited_figure_is_never_shown(tmp_path):
     assert not result.ok
     assert result.text == ""
     assert "4,200" in result.error  # the reader is told what was blocked
+
+
+@pytest.mark.parametrize("reply,expected", [
+    (api_failure(529, "Overloaded"), "Overloaded"),
+    (FakeResponse(GOOD, stop_reason="max_tokens"), "token cap"),
+    (FakeResponse("", stop_reason="refusal"), "declined"),
+])
+def test_recap_reports_api_trouble_instead_of_crashing(
+    fake_api, tmp_path, capsys, reply, expected
+):
+    fake_api(reply)
+    assert cli.main(["--recap", str(build_log(tmp_path))]) == 1
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["ok"] is False and printed["recap"] == ""
+    assert expected in printed["error"]
