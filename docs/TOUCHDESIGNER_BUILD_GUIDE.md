@@ -8,25 +8,29 @@ side.
 
 The whole TouchDesigner graph is built from one reproducible script rather
 than assembled by hand, and a verification script asserts it is correct:
-the network's equivalent of a test suite. From TD's Textport (Dialogs →
-Textport and DATs):
+the network's equivalent of a test suite. Install TouchDesigner and the
+MediaPipe plugin first (section 0). Then, in TD's Textport (Dialogs →
+Textport and DATs), with the path of your own clone:
 
 ```python
-exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/build_network.py').read())
-build_all()        # clean rebuild of every operator, saves the .toe
-exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/verify_network.py').read())
-# -> "=== verify_network: 40/40 checks pass ==="
+import runpy
+clone = '/path/to/gesture-canvas'
+runpy.run_path(clone + '/td/build_network.py')['build_all']()   # rebuilds every operator, saves the .toe
+runpy.run_path(clone + '/td/verify_network.py')                 # once the webcam picture is showing
 ```
 
 - **[td/build_network.py](../td/build_network.py)** — the source of truth.
-  `build_all()` runs `build_state → load_mediapipe → build_tracking →
-  build_render → build_composite`, is idempotent (replaces existing ops,
-  reuses the heavy plugin), and strips superseded ops each run. The saved
-  `.toe` is a build artifact and is gitignored (it embeds the 170 MB plugin).
-- **[td/verify_network.py](../td/verify_network.py)** — 40 assertions: every
+  `build_all()` is idempotent (replaces existing ops, reuses the heavy
+  plugin), and strips superseded ops each run. If a step fails it names the
+  step and saves nothing. The saved `.toe` is a build artifact and is
+  gitignored (it embeds the 170 MB plugin).
+- **[td/verify_network.py](../td/verify_network.py)** — asserts that every
   expected op exists, nothing has cook errors, the derived channels exist,
-  every driven parameter evaluates to a number, and the render produces
-  pixels. Re-run it after any change.
+  every driven parameter evaluates to a number, and the output is not black.
+  Re-run it after any change.
+- Both write to `td/build_log.txt`. CI runs them on a small stand-in for
+  TouchDesigner (`tests/fake_td.py`), which checks the scripts but not the
+  picture.
 
 The rest of this guide explains what each part *does* and how to build it by
 hand if you prefer to learn the tool that way. Re-read [SCOPE.md](../SCOPE.md)
@@ -42,9 +46,12 @@ whenever you feel the pull to add rings/second hands/text labels.
    the dialog.
 2. **MediaPipe plugin**: download the latest release zip from
    [github.com/torinmb/mediapipe-touchdesigner](https://github.com/torinmb/mediapipe-touchdesigner/releases)
-   (GPU-accelerated, runs on macOS, no pip installs needed). Unzip it
-   somewhere permanent: it contains `.tox` components you drag into projects,
-   plus a demo project. Open the demo `.toe`, allow **camera access** when
+   (GPU-accelerated, runs on macOS, no pip installs needed). Unzip it into
+   `td/plugins/` in this repo, so that `td/plugins/release/toxes/MediaPipe.tox`
+   exists: the build script looks there, and git ignores the folder. It
+   contains `.tox` components you drag into projects, plus a demo project.
+   v0.5.2 was the newest release when this was built, so try that one if a
+   later one misbehaves. Open the demo `.toe`, allow **camera access** when
    macOS asks (System Settings → Privacy & Security → Camera → TouchDesigner
    if the prompt doesn't appear), select your webcam in the MediaPipe
    component's parameters, and confirm you can see hand landmarks drawn over
@@ -166,8 +173,10 @@ works**, because it isolates "Claude problems" from "TD problems."
 
 1. Create a **Text DAT**, rename to `claude_director`, paste in the contents
    of [`td_bridge/td_text_dat_snippet.py`](../td_bridge/td_text_dat_snippet.py).
-2. Edit `REPO` at the top if your repo path differs, and the two `op()` paths
-   if your scene-state operators live somewhere other than `/project1`.
+   (The build script does this step for you.)
+2. The script finds the repo from where the project is saved, so save it in
+   `td/` first, or set `REPO` at the top. Edit the two `op()` paths if your
+   scene-state operators live somewhere other than `/project1`.
 3. Right-click the DAT → **Run Script** (compiles the module). Then open the
    **Textport** (`Alt+T`) and run:
    `op('claude_director').module.run_directive("make it blue and slow")`

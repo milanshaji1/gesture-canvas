@@ -10,8 +10,9 @@
 # Textport.
 
 import sys
+from pathlib import Path
 
-REPO = '/Users/milanshaji/Resume Projects/gesture-canvas'
+REPO = str(Path(project.folder).parent)
 if REPO + '/src' not in sys.path:
     sys.path.insert(0, REPO + '/src')
 

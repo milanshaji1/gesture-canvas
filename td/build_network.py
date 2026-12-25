@@ -3,12 +3,16 @@
 # The saved .toe is a build artifact; THIS FILE is the source of truth.
 # Run inside TouchDesigner (Textport, or any script execution path):
 #
-#   exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/build_network.py').read())
-#   build_all()          # constructs everything, then run verify_network.py
+#   import runpy
+#   runpy.run_path('<your clone>/td/build_network.py')['build_all']()
+#
+# then run verify_network.py the same way. (exec(open(...).read()) will not do:
+# the script finds the repo from its own location, which only run_path sets.)
 #
 # Every step appends to td/build_log.txt so progress and errors can be read
 # from outside TD. The build is idempotent: existing ops are replaced, the
-# (heavy) MediaPipe plugin is reused if already loaded.
+# (heavy) MediaPipe plugin is reused if already loaded. If a step fails,
+# nothing is saved, so a broken build never replaces a working .toe.
 #
 # Network overview (all inside /project1):
 #
@@ -43,7 +47,7 @@ from pathlib import Path
 # this file runs identically in both.
 from td import *  # noqa: F401,F403
 
-REPO = Path('/Users/milanshaji/Resume Projects/gesture-canvas')
+REPO = Path(__file__).resolve().parents[1]
 LOG_PATH = REPO / 'td' / 'build_log.txt'
 PLUGIN_DIR = REPO / 'td' / 'plugins' / 'release' / 'toxes'
 TOE_PATH = REPO / 'td' / 'gesture_canvas.toe'
@@ -64,8 +68,7 @@ DIST_SPAN = (0.02, 0.40)
 SIZE_SPAN = (0.015, 0.06)
 
 # Stock GPU particle system shipped with TouchDesigner (palette component).
-PARTICLES_TOX = ('/Applications/TouchDesigner.app/Contents/Resources/tfs/'
-                 'Samples/Palette/Tools/particlesGpu.tox')
+PARTICLES_TOX = app.samplesFolder + '/Palette/Tools/particlesGpu.tox'
 
 # Two-hand span (distance between the two pinch midpoints, image space)
 # remapped to 0..1 and used to zoom the effect layer.
@@ -77,10 +80,12 @@ LEGACY = ('hand_default', 'hand_pos', 'gesture_default', 'sel_hand',
 
 P = op('/project1')
 
+failed_steps = []
+
 
 def log(msg):
     print(msg)
-    with open(LOG_PATH, 'a') as f:
+    with open(LOG_PATH, 'a', encoding='utf-8') as f:
         f.write(str(msg) + '\n')
 
 
@@ -92,6 +97,7 @@ def logged(fn):
             log(f'OK  {fn.__name__}')
             return result
         except Exception:
+            failed_steps.append(fn.__name__)
             log(f'FAIL {fn.__name__}\n{traceback.format_exc()}')
     return wrapper
 
@@ -114,8 +120,17 @@ def set_menu(par, *candidates):
         if cand in names:
             par.val = cand
             return cand
-    log(f'set_menu: none of {candidates} in {par.owner}.{par.name} {names}')
-    return None
+    raise ValueError(f'none of {candidates} in {par.owner}.{par.name} {names}')
+
+
+def bridge_script(name):
+    """A script from td_bridge/ with the path of this clone written in. Its own
+    guess, project.folder, is wrong until the project is saved inside td/."""
+    text = (REPO / 'td_bridge' / name).read_text(encoding='utf-8')
+    guess = 'REPO = str(Path(project.folder).parent)\n'
+    if text.count(guess) != 1:
+        raise ValueError(f'{name} should have this line once: {guess}')
+    return text.replace(guess, f'REPO = {str(REPO)!r}\n')
 
 
 @logged
@@ -132,7 +147,7 @@ def build_state():
     mode.text = 'calm'
 
     director = mk(textDAT, 'claude_director', x=-600, y=200)
-    director.text = (REPO / 'td_bridge' / 'td_text_dat_snippet.py').read_text()
+    director.text = bridge_script('td_text_dat_snippet.py')
 
     # dot_center = offset + scale * (pinch_pos - center); wscale/wscaley map
     # the +-0.5 screen space into particle world units. Tune while watching
@@ -153,6 +168,11 @@ def load_mediapipe(force=False):
     if P.op('MediaPipe') and P.op('hand_tracking') and not force:
         log('MediaPipe already loaded - skipping (force=True to reload)')
         return
+    for tox in (PLUGIN_DIR / 'MediaPipe.tox', PLUGIN_DIR / 'hand_tracking.tox'):
+        if not tox.is_file():
+            raise FileNotFoundError(
+                f'{tox} is missing. Download release.zip from github.com/torinmb/'
+                'mediapipe-touchdesigner/releases and unzip it into td/plugins/')
     for name in ('MediaPipe', 'hand_tracking'):
         if P.op(name):
             P.op(name).destroy()
@@ -311,7 +331,7 @@ def build_tracking():
     gname = mk(textDAT, 'gesture_name', x=-340, y=-280)
     gname.text = 'none'
     gexec = mk(executeDAT, 'gesture_exec', x=-460, y=-280)
-    gexec.text = (REPO / 'td_bridge' / 'td_gesture_exec.py').read_text()
+    gexec.text = bridge_script('td_gesture_exec.py')
     gexec.par.active = True
     gexec.par.framestart = True
 
@@ -449,13 +469,15 @@ def clean_legacy():
 
 @logged
 def save_project():
-    project.save(str(TOE_PATH))
+    if not project.save(str(TOE_PATH)):
+        raise RuntimeError(f'TouchDesigner did not save {TOE_PATH}')
     log(f'saved {TOE_PATH}')
 
 
 def build_all(save=True):
     """Full build: state -> plugin -> tracking -> render -> particles ->
-    composite."""
+    composite. Saves only if every step worked. Returns whether it did."""
+    failed_steps.clear()
     clean_legacy()
     build_state()
     load_mediapipe()
@@ -464,9 +486,13 @@ def build_all(save=True):
     build_render()
     build_particles()
     build_composite()
-    if save:
+    if save and not failed_steps:
         save_project()
+    if failed_steps:
+        log(f'build_all FAILED, nothing saved. Failed: {", ".join(failed_steps)}')
+        return False
     log('build_all complete - run verify_network.py next')
+    return True
 
 
 log('build_network.py loaded. Run: build_all()')
