@@ -31,7 +31,9 @@
 #                                         by gesture_exec, sets how many sparks
 #              pinch_log                  writes each pinch to the session log
 #   STATE      scene_params, scene_mode   gestures AND the language director
-#              claude_director            write into the same interface
+#              claude_director            write into the same interface. Claude
+#              director_poll              answers in the background, and
+#                                         director_poll applies it when it comes
 #              calib                      position calibration (offset + scale +
 #                                         particle world mapping)
 #   RENDER     dot -> fb/decay/swirl/comp circle cursor + feedback trails
@@ -146,6 +148,11 @@ def build_state():
 
     director = mk(textDAT, 'claude_director', x=-600, y=200)
     director.text = bridge_script('td_text_dat_snippet.py')
+    poll = mk(executeDAT, 'director_poll', x=-460, y=200)
+    poll.text = ("def onFrameStart(frame):\n"
+                 "    op('/project1/claude_director').module.poll()\n")
+    poll.par.active = True
+    poll.par.framestart = True
 
     # dot_center = offset + scale * (pinch_pos - center). Tune while watching
     # the composited output, then bake the values here. wscale x wscaley is

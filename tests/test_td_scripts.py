@@ -5,12 +5,14 @@ looks still takes TouchDesigner, a webcam and a person.
 """
 import re
 import shutil
+import threading
 
 import pytest
+from conftest import api_failure
 from fake_td import MENUS
 from test_gestures import OPEN, PINCHED, hand, seen
 
-from scenedirector import session_log
+from scenedirector import director, session_log
 
 
 def test_builds_from_any_clone(studio):
@@ -143,7 +145,7 @@ def test_every_operator_is_used(studio):
     unused = {name for name in families if not any(
         uses(reader, name) for other in families if other != name for reader in families[other])}
     assert unused == {
-        "gesture_exec", "pinch_log",  # TouchDesigner runs these
+        "gesture_exec", "pinch_log", "director_poll",  # TouchDesigner runs these
         "out_final",  # and shows this
         "pinch_pos2",  # the second hand, which only the zoom follows so far
     }
@@ -178,6 +180,65 @@ def test_a_gesture_still_held_does_not_undo_a_typed_mode(studio):
     studio.op("scene_mode").text = "trails"
     studio.frames(FIST, count=60)
     assert studio.op("scene_mode").text == "trails"
+
+
+def test_run_directive_does_not_block(studio, monkeypatch, capsys):
+    """The scene keeps drawing while Claude answers, one phrase at a time."""
+    asked, answered = [], threading.Event()
+
+    def direct(text, current):
+        asked.append((text, current["speed"]))
+        answered.wait(timeout=2)
+        return director.DirectorResult(
+            ok=True, params={"speed": 3.0}, usage={"cost_usd": None, "latency_s": 2})
+
+    monkeypatch.setattr(director, "direct", direct)
+    studio.build()
+    type_in = studio.op("claude_director").module.run_directive
+    type_in("faster")
+    type_in("slower")
+    assert "still waiting" in capsys.readouterr().out
+    studio.frames(FIST)
+    assert studio.op("scene_mode").text == "burst"
+    assert studio.op("scene_params")["speed"] == 1.0
+    answered.set()
+    studio.answer()
+    assert studio.op("scene_params")["speed"] == 3.0
+    assert asked == [("faster", 1.0)]
+
+
+@pytest.mark.parametrize("replies, says, outcome", [
+    (['{"color": [0, 0.3, 1], "speed": 0.5, "density": 1, "mode": "trails"}'], "applied", "n_applied"),
+    (['{"refusal": "not about the scene"}'], "refused", "n_refused"),
+    (['{"speed": 99}'], "REJECTED", "n_blocked"),
+    ([api_failure(401, "invalid x-api-key")], "no answer", "n_api_errors"),
+])
+def test_what_a_typed_phrase_does(studio, fake_api, capsys, replies, says, outcome):
+    fake_api(*replies)
+    studio.build()
+    typed = studio.op("claude_director").module
+    before = typed.get_current()
+    typed.run_directive("some phrase")
+    studio.answer()
+    after = {"color": [0, 0.3, 1], "speed": 0.5, "density": 1, "mode": "trails"}
+    assert typed.get_current() == (after if outcome == "n_applied" else before)
+    assert says in capsys.readouterr().out
+    stats = session_log.compute_stats(next(session_log.SESSION_LOG_DIR.iterdir()))
+    assert (stats["n_commands"], stats[outcome]) == (1, 1)
+
+
+def test_a_crash_is_shown_and_the_next_phrase_still_works(studio, monkeypatch, fake_api):
+    fake_api('{"speed": 3.0}')
+    studio.build()
+    type_in = studio.op("claude_director").module.run_directive
+    with monkeypatch.context() as broken:
+        broken.setattr(director, "direct", None)
+        type_in("faster")
+        with pytest.raises(TypeError):
+            studio.answer()
+    type_in("faster")
+    studio.answer()
+    assert studio.op("scene_params")["speed"] == 3.0
 
 
 def test_the_network_logs_pinches_by_session(studio):

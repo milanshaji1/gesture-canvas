@@ -9,10 +9,15 @@
 #   /project1/scene_params : Constant CHOP, channels r g b speed density
 #   /project1/scene_mode   : Text DAT holding the mode string
 #
+# and a third that applies Claude's answer when it comes:
+#   /project1/director_poll : Execute DAT, calls poll() at the start of a frame
+#
 # Test from the Textport (Alt+T):
 #   op('claude_director').module.run_directive("make it blue and slow")
 
+import queue
 import sys
+import threading
 from pathlib import Path
 
 REPO = str(Path(project.folder).parent)
@@ -23,6 +28,9 @@ from scenedirector import director, session_log  # noqa: E402
 
 PARAMS_OP = "/project1/scene_params"
 MODE_OP = "/project1/scene_mode"
+
+_answers = queue.Queue()
+_waiting_for = None  # the phrase Claude is working on
 
 
 def get_current() -> dict:
@@ -48,7 +56,35 @@ def apply_params(params: dict) -> None:
 
 
 def run_directive(text: str) -> None:
-    result = director.direct(text, current=get_current())
+    """Ask Claude in the background, so that the scene keeps moving."""
+    global _waiting_for
+    if _waiting_for is not None:
+        print(f"still waiting for the answer to: {_waiting_for}")
+        return
+    _waiting_for = text
+    # Only the main thread may use operators, so read the scene before leaving it.
+    threading.Thread(
+        target=_ask, args=(text, get_current()), name="claude", daemon=True
+    ).start()
+
+
+def _ask(text: str, current: dict) -> None:
+    try:
+        _answers.put(director.direct(text, current=current))
+    except Exception as error:
+        _answers.put(error)
+
+
+def poll() -> None:
+    """Apply Claude's answer if it is here. Runs once per frame."""
+    global _waiting_for
+    try:
+        result = _answers.get_nowait()
+    except queue.Empty:
+        return
+    text, _waiting_for = _waiting_for, None
+    if isinstance(result, Exception):
+        raise result
     if result.ok:
         apply_params(result.params)
         cost = result.usage["cost_usd"]

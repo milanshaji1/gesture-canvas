@@ -2,6 +2,7 @@
 import runpy
 import shutil
 import sys
+import threading
 
 import pytest
 from fake_td import make_td
@@ -137,6 +138,13 @@ class Studio:
             for dat, was, now in zip(watching, before, values()):
                 if now and not was:
                     dat.module.onOffToOn(now, 0, now, was)
+
+    def answer(self):
+        """Give Claude time to answer, then draw the next frame."""
+        for thread in threading.enumerate():
+            if thread.name == "claude":
+                thread.join(timeout=5)
+        self.frames({}, count=1)
 
     @property
     def log(self) -> str:

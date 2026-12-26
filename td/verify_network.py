@@ -26,7 +26,7 @@ EXPECTED_OPS = [
     'sel_index2', 'sel_thumb2', 'pinch_mid2', 'pinch_pos2', 'hand2_on',
     'span_delta', 'span_dist', 'span_clamp', 'span_norm',
     'gesture_exec', 'gesture_name',
-    'scene_params', 'scene_mode', 'claude_director', 'calib',
+    'scene_params', 'scene_mode', 'claude_director', 'director_poll', 'calib',
     'dot', 'fb', 'decay', 'swirl', 'comp',
     'particles', 'particles/particlesGpu', 'particle_cam', 'particles_out',
     'fx', 'zoom',

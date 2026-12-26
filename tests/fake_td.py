@@ -6,6 +6,7 @@ are, then reads what the parameters that use them evaluate to.
 """
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -99,6 +100,8 @@ class Op:
         return f"{self.parent.path}/{self.name}" if self.parent else ""
 
     def op(self, path: str) -> Op | None:
+        if threading.current_thread() is not threading.main_thread():
+            raise RuntimeError("only the main thread may use TouchDesigner's operators")
         node = self.td.root if path.startswith("/") else self
         for name in path.strip("/").split("/"):
             node = next((child for child in node.children if child.name == name), None)

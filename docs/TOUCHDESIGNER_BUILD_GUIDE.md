@@ -32,6 +32,26 @@ runpy.run_path(clone + '/td/verify_network.py')                 # once the webca
   TouchDesigner (`tests/fake_td.py`), which checks the scripts but not the
   picture.
 
+### Then look at it
+
+The checks cannot tell whether the scene looks right. After a change to the
+sparks or the tracking, go through this list with a hand in front of the camera:
+
+- You see yourself, dimmed, behind the effect.
+- With your hand in each corner of the picture, the sparks start at the circle.
+  No wireframe box is drawn around them.
+- An open hand gives a few sparks. A pinch gives about ten times as many, which
+  fly out and fall.
+- From 1.5 metres away a pinch still sets them off, and an open hand does not.
+- `run_directive("burst mode with golden yellow sparks")` gives golden sparks,
+  three times as many, and the scene keeps moving while Claude answers.
+- "Slower" and "sparser" both show.
+- The frame rate stays near 60 in burst mode at density 1 (`Alt+Y` opens the
+  performance monitor). If it does not, lower `Maxparticles`.
+
+When it all works, add a line to the build log and take "Not seen live yet" out
+of the README.
+
 The rest of this guide explains what each part *does* and how to build it by
 hand if you prefer to learn the tool that way. Re-read [SCOPE.md](../SCOPE.md)
 whenever you feel the pull to add rings or text labels.
@@ -176,6 +196,9 @@ works**, because it isolates "Claude problems" from "TD problems."
 
 1. Create a **Text DAT**, rename to `claude_director`, paste in the contents
    of [`td_bridge/td_text_dat_snippet.py`](../td_bridge/td_text_dat_snippet.py).
+   Then create an **Execute DAT**, rename to `director_poll`, switch on **Frame
+   Start**, and have its `onFrameStart` call
+   `op('claude_director').module.poll()`. That is what applies the answer.
    (The build script does this step for you.)
 2. The script finds the repo from where the project is saved, so save it in
    `td/` first, or set `REPO` at the top. Edit the two `op()` paths if your
@@ -183,9 +206,10 @@ works**, because it isolates "Claude problems" from "TD problems."
 3. Right-click the DAT → **Run Script** (compiles the module). Then open the
    **Textport** (`Alt+T`) and run:
    `op('claude_director').module.run_directive("make it blue and slow")`
-4. Expected: 1-2s pause, then `applied: {...}` in the textport and the scene
-   turns blue and slows, because the snippet wrote into `scene_params`,
-   which your network already references.
+4. Expected: the scene keeps moving, and a second or two later the textport
+   shows `applied: {...}` and the scene turns blue and slows, because the
+   snippet wrote into `scene_params`, which your network already references.
+   Until then a second phrase gets `still waiting for the answer to: ...`.
 5. Prove the gate on camera-able ground: run
    `op('claude_director').module.run_directive("write me a haiku")`
    → `refused: ...`, scene untouched.
@@ -329,3 +353,9 @@ file holds landmark coordinates only, no pictures.
   themselves, a failed build is not saved, the checker looks at the picture,
   and `pinch_log` writes pinches to the session log. So far this has run on the
   stand-in in `tests/fake_td.py`, not in TouchDesigner.
+- **2026-12-27 (what the scene does).** The sparks get a camera of their own,
+  which looks straight at them, so they start where the circle is. A pinch
+  throws sparks, and a typed colour, speed, density or mode now reaches them.
+  A pinch is measured against the size of the hand, so it reads the same from
+  further away. Claude is asked on a background thread, and `director_poll`
+  applies the answer. Like the entry above, this has only run on the stand-in.
