@@ -1,0 +1,97 @@
+"""The TouchDesigner scripts, run on the stand-in from fake_td.py.
+
+This proves the scripts run anywhere and set what they should. How the scene
+looks still takes TouchDesigner, a webcam and a person.
+"""
+import shutil
+
+import pytest
+from fake_td import MENUS
+from test_gestures import hand
+
+from scenedirector import session_log
+
+
+def test_builds_from_any_clone(studio):
+    assert studio.build()
+    assert "FAIL" not in studio.log
+    assert studio.td.project.saved == [str(studio.clone / "td" / "gesture_canvas.toe")]
+    assert studio.check()["failures"] == []
+
+
+@pytest.mark.parametrize("dat", ["claude_director", "gesture_exec"])
+def test_dat_scripts_know_which_clone_they_came_from(studio, dat):
+    """In a project that was never saved, project.folder is somewhere else."""
+    studio.td.project.folder = "/Applications"
+    studio.build()
+    assert studio.op(dat).module.REPO == str(studio.clone)
+
+
+def test_a_failed_build_is_not_saved(studio):
+    shutil.rmtree(studio.plugin)
+    assert not studio.build()
+    assert studio.td.project.saved == []
+    assert "load_mediapipe" in studio.log.splitlines()[-1]
+    assert "MediaPipe.tox is missing" in studio.log
+
+
+def test_a_missing_menu_choice_is_a_failed_step(studio, monkeypatch):
+    """TouchDesigner ignores a menu choice it does not know, without a word."""
+    monkeypatch.setitem(MENUS, "match", ["name"])
+    assert not studio.build()
+    assert "build_tracking" in studio.log.splitlines()[-1]
+
+
+def test_a_build_that_could_not_be_saved_is_a_failed_build(studio):
+    studio.td.project.save = lambda path: False
+    assert not studio.build()
+
+
+@pytest.mark.parametrize("brightness, failures", [(0.4, []), (0.0, ["render output shows a picture"])])
+def test_checker_wants_a_picture(studio, brightness, failures):
+    studio.build()
+    studio.op("out_final").brightness = brightness
+    assert studio.check()["failures"] == failures
+
+
+FIST, RELAXED = hand(set()), hand({"ring_finger", "pinky"})
+NO_HAND = [{}, dict.fromkeys(FIST, 0.0)]  # the plugin does one or the other
+
+
+@pytest.mark.parametrize("no_hand", NO_HAND, ids=["no channels", "all zero"])
+def test_the_scene_notices_the_hand_leaving(studio, no_hand):
+    studio.build()
+    studio.frames(FIST)
+    assert (studio.op("scene_mode").text, studio.op("gesture_name").text) == ("burst", "fist")
+    studio.frames(no_hand)
+    assert studio.op("gesture_name").text == "none"
+
+
+@pytest.mark.parametrize("between", [RELAXED, *NO_HAND], ids=["relaxed", "no channels", "all zero"])
+def test_a_gesture_works_again_after_a_typed_mode(studio, between):
+    studio.build()
+    studio.frames(FIST)
+    studio.op("scene_mode").text = "trails"  # what a typed command does
+    studio.frames(between)
+    studio.frames(FIST)
+    assert studio.op("scene_mode").text == "burst"
+
+
+def test_a_gesture_still_held_does_not_undo_a_typed_mode(studio):
+    studio.build()
+    studio.frames(FIST)
+    studio.op("scene_mode").text = "trails"
+    studio.frames(FIST, count=60)
+    assert studio.op("scene_mode").text == "trails"
+
+
+def test_the_network_logs_pinches_by_session(studio):
+    studio.build()
+    opened = studio.op("gesture_exec")
+    assert opened.par.start.val  # so TouchDesigner calls onStart
+    for pinches in (3, 2):
+        opened.module.onStart()
+        for _ in range(pinches):
+            studio.pinch()
+    log = next(session_log.SESSION_LOG_DIR.iterdir())
+    assert session_log.compute_stats(log)["n_pinches"] == 2

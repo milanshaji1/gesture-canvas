@@ -1,11 +1,19 @@
-.PHONY: setup test eval try
+.PHONY: setup demo test eval try
 
+PYTHON ?= python3
 PY := .venv/bin/python
 TEXT ?= make it blue and slow
 
 setup:
-	python3 -m venv .venv
+	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { \
+		echo "This needs Python 3.11 or later, and $(PYTHON) is $$($(PYTHON) -V)."; \
+		echo "Name a newer one like this: make setup PYTHON=python3.12"; \
+		exit 1; }
+	$(PYTHON) -m venv .venv
 	.venv/bin/pip install -q -e ".[dev]"
+
+demo:
+	@$(PY) -m scenedirector.demo
 
 test:
 	$(PY) -m pytest

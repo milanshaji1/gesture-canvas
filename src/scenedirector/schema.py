@@ -6,6 +6,7 @@ told about and the contract that is enforced cannot drift apart.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 
@@ -54,15 +55,17 @@ REFUSAL_KEY = "refusal"
 
 
 def prompt_schema_block() -> str:
-    """Render the schema as the parameter contract for the system prompt."""
+    """Render the schema as the parameter contract for the system prompt. The
+    defaults are part of it, or "reset everything" would be a guess."""
     lines = []
     for f in SCHEMA.values():
         constraint = ""
         if f.kind == "float":
-            constraint = f" (number, {f.minimum} to {f.maximum})"
+            constraint = f"number, {f.minimum} to {f.maximum}"
         elif f.kind == "enum":
-            constraint = " (one of: " + ", ".join(f'"{c}"' for c in f.choices) + ")"
+            constraint = "one of: " + ", ".join(f'"{c}"' for c in f.choices)
         elif f.kind == "rgb":
-            constraint = " (list of 3 numbers, each 0.0-1.0)"
-        lines.append(f'- "{f.name}": {f.description}{constraint}')
+            constraint = "list of 3 numbers, each 0.0-1.0"
+        default = json.dumps(DEFAULTS[f.name])
+        lines.append(f'- "{f.name}": {f.description} ({constraint}; default {default})')
     return "\n".join(lines)

@@ -1,9 +1,9 @@
-# Paste this into a Text DAT named `claude_director` inside your .toe.
-# (docs/TOUCHDESIGNER_BUILD_GUIDE.md section 7 walks through the wiring.)
+# The `claude_director` Text DAT. td/build_network.py loads it and writes the
+# path of your clone into the REPO line. To paste it in by hand instead, save
+# the project inside td/ first (docs/TOUCHDESIGNER_BUILD_GUIDE.md section 6).
 #
-# It is the ONLY file that knows about TouchDesigner operator paths. All
-# Claude calling, validation, and logging lives in the scenedirector package,
-# which is imported from this repo - keep this file thin.
+# All Claude calling, validation, and logging lives in the scenedirector
+# package, which is imported from this repo - keep this file thin.
 #
 # The network needs two "scene state" operators the rest of your patch reads:
 #   /project1/scene_params : Constant CHOP, channels r g b speed density
@@ -13,8 +13,9 @@
 #   op('claude_director').module.run_directive("make it blue and slow")
 
 import sys
+from pathlib import Path
 
-REPO = "/Users/milanshaji/Resume Projects/gesture-canvas"
+REPO = str(Path(project.folder).parent)
 if REPO + "/src" not in sys.path:
     sys.path.insert(0, REPO + "/src")
 
@@ -50,18 +51,21 @@ def run_directive(text: str) -> None:
     result = director.direct(text, current=get_current())
     if result.ok:
         apply_params(result.params)
+        cost = result.usage["cost_usd"]
         print(f"applied: {result.params}  ({result.usage['latency_s']}s, "
-              f"${result.usage['cost_usd']})")
+              f"{'cost unknown' if cost is None else f'${cost}'})")
     elif result.refused:
         print(f"refused: {result.error}")
+    elif result.api_error:
+        print(f"no answer (nothing applied): {result.error}")
     else:
         print(f"REJECTED (nothing applied): {result.error}")
     session_log.log_event(
-        "command", text=text, applied=result.ok,
-        refused=result.refused, error=result.error,
+        "command", text=text, applied=result.ok, refused=result.refused,
+        api_error=result.api_error, error=result.error,
     )
 
 
 def log_pinch() -> None:
-    # Call from a CHOP Execute DAT's onOffToOn when the pinch channel fires.
+    # Called by the pinch_log CHOP Execute DAT each time a pinch begins.
     session_log.log_event("pinch")

@@ -27,3 +27,10 @@ recorded and saved in `media/`. Ideas that show up before then go in the
 list below instead of into the .toe file:
 
 - [ ] (parking lot — write ideas here, don't build them)
+
+## Amendments
+
+- **2026-07-10**: a second hand was added, and the distance between the hands
+  zooms the trails and sparks. A gesture classifier was added too: an open
+  palm, a fist or a peace sign switches the mode. Both went in before the demo
+  video was recorded, so this broke the rule above.

@@ -1,21 +1,27 @@
 # Network verification: the TouchDesigner-side test suite.
 #
-# Run inside TD after build_all():
-#   exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/verify_network.py').read())
+# Run inside TD after build_all(), once the webcam picture is showing (the
+# tracking plugin takes about 20 seconds to start):
+#
+#   import runpy
+#   runpy.run_path('<your clone>/td/verify_network.py')
 #
 # Asserts the graph is complete and healthy: every expected op exists, no op
 # has cook errors, the derived channels exist, every driven parameter
-# evaluates to a number, and the render output produces pixels. Appends a
+# evaluates to a number, and the render output is not black. Appends a
 # PASS/FAIL report to td/build_log.txt and leaves `VERIFY_RESULT` in scope.
 
 from pathlib import Path
 
-_LOG = Path('/Users/milanshaji/Resume Projects/gesture-canvas/td/build_log.txt')
+from td import *  # noqa: F401,F403
+
+REPO = Path(__file__).resolve().parents[1]
+_LOG = REPO / 'td' / 'build_log.txt'
 
 EXPECTED_OPS = [
     'MediaPipe', 'hand_tracking',
     'sel_index', 'sel_thumb', 'pinch_delta', 'pinch_dist', 'pinch_on',
-    'pinch_name', 'gesture_state', 'pinch_mid', 'pinch_pos',
+    'pinch_name', 'gesture_state', 'pinch_log', 'pinch_mid', 'pinch_pos',
     'dist_clamp', 'circle_size', 'aperture01', 'hand_on',
     'sel_index2', 'sel_thumb2', 'pinch_mid2', 'pinch_pos2', 'hand2_on',
     'span_delta', 'span_dist', 'span_clamp', 'span_norm',
@@ -39,6 +45,16 @@ DRIVEN_PARAMS = [
     ('particles/particlesGpu', 'Tx'), ('particles/particlesGpu', 'Birth'),
     ('particles/particlesGpu', 'Turbmag'), ('particles/particlesGpu', 'Color1r'),
 ]
+
+
+def _lit_share(top):
+    """Share of the picture that is not black, from every 20th pixel."""
+    pixels = top.numpyArray()
+    if pixels is None:
+        return 0.0
+    lit = [max(pixels[y][x][:3]) > 0.05          # red, green, blue; not alpha
+           for y in range(0, len(pixels), 20) for x in range(0, len(pixels[0]), 20)]
+    return sum(lit) / len(lit)
 
 
 def _verify():
@@ -71,7 +87,7 @@ def _verify():
     # the gesture engine imports the unit-tested classifier from the package
     try:
         import sys
-        src = '/Users/milanshaji/Resume Projects/gesture-canvas/src'
+        src = str(REPO / 'src')
         if src not in sys.path:
             sys.path.insert(0, src)
         from scenedirector.gestures import GestureStabilizer, classify  # noqa: F401
@@ -94,6 +110,9 @@ def _verify():
     out = base.op('out_final')
     check('render output 1280x720',
           out is not None and out.width == 1280 and out.height == 720)
+    lit = _lit_share(out) if out else 0.0
+    check('render output shows a picture', lit >= 0.01,
+          f'{lit:.1%} of it is not black - is the webcam picture showing yet?')
 
     n_pass = sum(1 for _, ok, _ in checks if ok)
     lines = [f'=== verify_network: {n_pass}/{len(checks)} checks pass ===']
@@ -102,7 +121,7 @@ def _verify():
         lines.append(f'[{mark}] {name}' + (f'  ({detail})' if detail and not ok else ''))
     report = '\n'.join(lines)
     print(report)
-    with open(_LOG, 'a') as f:
+    with open(_LOG, 'a', encoding='utf-8') as f:
         f.write(report + '\n')
     return {'pass': n_pass, 'total': len(checks),
             'ok': n_pass == len(checks),

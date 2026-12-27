@@ -10,6 +10,7 @@ import argparse
 import json
 import sys
 
+from scenedirector.config import describe_model
 from scenedirector.director import direct
 from scenedirector.recap import generate_recap
 
@@ -20,6 +21,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--current", help="current scene state as JSON")
     parser.add_argument("--recap", metavar="LOG", help="session log to recap")
     args = parser.parse_args(argv)
+    if not (args.text or args.recap):
+        parser.error("provide a direction, e.g. 'make it blue and slow'")
+
+    print(describe_model(), file=sys.stderr)  # stdout carries only the JSON
 
     if args.recap:
         result = generate_recap(args.recap)
@@ -30,9 +35,6 @@ def main(argv: list[str] | None = None) -> int:
             "usage": result.usage,
         }, indent=2))
         return 0 if result.ok else 1
-
-    if not args.text:
-        parser.error("provide a direction, e.g. 'make it blue and slow'")
 
     current = json.loads(args.current) if args.current else None
     result = direct(args.text, current=current)

@@ -8,29 +8,33 @@ side.
 
 The whole TouchDesigner graph is built from one reproducible script rather
 than assembled by hand, and a verification script asserts it is correct:
-the network's equivalent of a test suite. From TD's Textport (Dialogs →
-Textport and DATs):
+the network's equivalent of a test suite. Install TouchDesigner and the
+MediaPipe plugin first (section 0). Then, in TD's Textport (Dialogs →
+Textport and DATs), with the path of your own clone:
 
 ```python
-exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/build_network.py').read())
-build_all()        # clean rebuild of every operator, saves the .toe
-exec(open('/Users/milanshaji/Resume Projects/gesture-canvas/td/verify_network.py').read())
-# -> "=== verify_network: 40/40 checks pass ==="
+import runpy
+clone = '/path/to/gesture-canvas'
+runpy.run_path(clone + '/td/build_network.py')['build_all']()   # rebuilds every operator, saves the .toe
+runpy.run_path(clone + '/td/verify_network.py')                 # once the webcam picture is showing
 ```
 
-- **[td/build_network.py](../td/build_network.py)** — the source of truth.
-  `build_all()` runs `build_state → load_mediapipe → build_tracking →
-  build_render → build_composite`, is idempotent (replaces existing ops,
-  reuses the heavy plugin), and strips superseded ops each run. The saved
-  `.toe` is a build artifact and is gitignored (it embeds the 170 MB plugin).
-- **[td/verify_network.py](../td/verify_network.py)** — 40 assertions: every
+- **[td/build_network.py](../td/build_network.py)**: the source of truth.
+  `build_all()` is idempotent (replaces existing ops, reuses the heavy
+  plugin), and strips superseded ops each run. If a step fails it names the
+  step and saves nothing. The saved `.toe` is a build artifact and is
+  gitignored (it embeds the 170 MB plugin).
+- **[td/verify_network.py](../td/verify_network.py)**: asserts that every
   expected op exists, nothing has cook errors, the derived channels exist,
-  every driven parameter evaluates to a number, and the render produces
-  pixels. Re-run it after any change.
+  every driven parameter evaluates to a number, and the output is not black.
+  Re-run it after any change.
+- Both write to `td/build_log.txt`. CI runs them on a small stand-in for
+  TouchDesigner (`tests/fake_td.py`), which checks the scripts but not the
+  picture.
 
 The rest of this guide explains what each part *does* and how to build it by
 hand if you prefer to learn the tool that way. Re-read [SCOPE.md](../SCOPE.md)
-whenever you feel the pull to add rings/second hands/text labels.
+whenever you feel the pull to add rings or text labels.
 
 ---
 
@@ -42,9 +46,12 @@ whenever you feel the pull to add rings/second hands/text labels.
    the dialog.
 2. **MediaPipe plugin**: download the latest release zip from
    [github.com/torinmb/mediapipe-touchdesigner](https://github.com/torinmb/mediapipe-touchdesigner/releases)
-   (GPU-accelerated, runs on macOS, no pip installs needed). Unzip it
-   somewhere permanent: it contains `.tox` components you drag into projects,
-   plus a demo project. Open the demo `.toe`, allow **camera access** when
+   (GPU-accelerated, runs on macOS, no pip installs needed). Unzip it into
+   `td/plugins/` in this repo, so that `td/plugins/release/toxes/MediaPipe.tox`
+   exists: the build script looks there, and git ignores the folder. It
+   contains `.tox` components you drag into projects, plus a demo project.
+   v0.5.2 was the newest release when this was built, so try that one if a
+   later one misbehaves. Open the demo `.toe`, allow **camera access** when
    macOS asks (System Settings → Privacy & Security → Camera → TouchDesigner
    if the prompt doesn't appear), select your webcam in the MediaPipe
    component's parameters, and confirm you can see hand landmarks drawn over
@@ -166,8 +173,10 @@ works**, because it isolates "Claude problems" from "TD problems."
 
 1. Create a **Text DAT**, rename to `claude_director`, paste in the contents
    of [`td_bridge/td_text_dat_snippet.py`](../td_bridge/td_text_dat_snippet.py).
-2. Edit `REPO` at the top if your repo path differs, and the two `op()` paths
-   if your scene-state operators live somewhere other than `/project1`.
+   (The build script does this step for you.)
+2. The script finds the repo from where the project is saved, so save it in
+   `td/` first, or set `REPO` at the top. Edit the two `op()` paths if your
+   scene-state operators live somewhere other than `/project1`.
 3. Right-click the DAT → **Run Script** (compiles the module). Then open the
    **Textport** (`Alt+T`) and run:
    `op('claude_director').module.run_directive("make it blue and slow")`
@@ -190,32 +199,70 @@ off-topic phrase is visibly refused without touching it.
 
 ## 7. Optional: session logging + verified recap
 
-1. **CHOP Execute DAT** watching the pinch logic channel; in `onOffToOn`:
+1. The build script adds a **CHOP Execute DAT** named `pinch_log` that watches
+   the pinch channel; its `onOffToOn` calls
    `op('claude_director').module.log_pinch()`.
-2. Directives are already logged by `run_directive`.
+2. Gestures and directives are already logged, by `gesture_exec` and
+   `run_directive`. Opening the project starts a new session.
 3. After a session: `make try` equivalent for recaps —
    `.venv/bin/python -m scenedirector.cli --recap reports/session_logs/session_<date>.jsonl`
-   → a recap whose every number was verified against the log (or a blocked
-   one, which is also worth screenshotting for the README).
+   → a recap of the latest session in that file, whose every number was
+   verified against the log (or a blocked one, which is also worth
+   screenshotting for the README).
 
-## 8. Recording checklist
+## 8. Measuring the pinch trigger
+
+`scripts/score_pinch.py` sets the threshold on one recorded session and scores
+it on another. It needs a recording, which takes TouchDesigner and a hand. The
+file holds landmark coordinates only, no pictures.
+
+1. Open the built scene. Check that the hand skeleton is drawn over the webcam
+   picture. Mark 50, 100 and 150 cm from the camera.
+2. In the Textport:
+
+   ```python
+   import runpy
+   record = runpy.run_path('/path/to/gesture-canvas/td/record_pinch.py')['record']
+   ```
+
+3. Record session `a`: three clips at each distance. Each call gives you 3
+   seconds to get ready, records for 5 seconds (10 for the taps) and says when
+   the clip is saved. Those times are for 60 frames a second.
+
+   ```python
+   record('a', 'pinched', camera_cm=50)   # thumb and finger together the whole time
+   record('a', 'open', camera_cm=50)      # hand open the whole time
+   record('a', 'taps', camera_cm=50)      # pinch and let go 10 times
+   ```
+
+   Keep moving during each clip: turn the wrist, drift around the picture. If
+   a clip goes wrong, delete its rows from `reports/pinch_recording.csv` (they
+   share a clip time) and record it again.
+4. Record session `b` the same way, on another day and in other light if you can.
+5. Run `.venv/bin/python scripts/score_pinch.py`.
+6. Put the threshold it prints into `PINCH_THRESH` in `td/build_network.py`.
+   Replace the pinch figures in the README with the table it prints, in a code
+   block. Commit the CSV. From then on CI fails if the README and the
+   recording disagree.
+
+## 9. Recording checklist
 
 - Script the 30-60s video to narrate the build's own arc: (1) hand moves the
   scene → (2) pinch bursts particles → (3) typed "burst mode, golden sparks"
   visibly restyles it → (4) **show a refusal/rejection on screen**. The gate
-  is the differentiator, so put it in the video.
+  is the point of the project, so put it in the video.
 - QuickTime screen recording (or OBS) + webcam PiP if possible so viewers see
   hands and screen together.
 - Open the **Performance Monitor** (`Alt+Y`) once while recording and note
-  the FPS — that's the measured frame-rate number for RESUME_BULLETS.md.
+  the FPS for the README's Results section.
 - Save as `media/demo.mp4` (keep < ~50 MB in the repo; host on YouTube/Drive
   and link from the README if bigger).
-- Then run `make eval` once more and fill README "Results" +
-  RESUME_BULLETS.md placeholders from `eval/results.json`.
+- Then run `make eval` once more and fill README "Results" from
+  `eval/results/<model>.json`.
 
 ---
 
-## Build log (append as you go — war stories make the README credible)
+## Build log
 
 - **2026-07-05** — repo scaffolded: scenedirector package (director,
   validator, recap, session log, CLI), 18-phrase eval set, tests, this guide.
@@ -224,7 +271,7 @@ off-topic phrase is visibly refused without touching it.
   by hand: `td/build_network.py` constructs the whole graph (scene state,
   trails render chain, MediaPipe load, hand wiring) via the Textport, with
   every step logged to `td/build_log.txt` and verified by pixel sampling.
-  Saved as `td/gesture_canvas.toe`. War stories worth keeping:
+  Saved as `td/gesture_canvas.toe`. Worth remembering:
   (1) TD wires only connect siblings — a cross-COMP `connect()` fails
   *silently*; reaching into `hand_tracking/h1/out1` needs the Select CHOP's
   path-based `chop` parameter. (2) `Connector.connect()` rejects COMP-to-COMP
@@ -274,3 +321,7 @@ off-topic phrase is visibly refused without touching it.
   units are offsets from center (+-0.5), not 0..1, and equal radius values
   already render a true circle (254x254px measured)** — adding a 16:9
   aspect factor is what *creates* an oval.
+- **2026-12-25 (build from any clone).** The scripts find the repo by
+  themselves, a failed build is not saved, the checker looks at the picture,
+  and `pinch_log` writes pinches to the session log. So far this has run on the
+  stand-in in `tests/fake_td.py`, not in TouchDesigner.
