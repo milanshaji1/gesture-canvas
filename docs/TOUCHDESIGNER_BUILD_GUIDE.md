@@ -28,29 +28,32 @@ runpy.run_path(clone + '/td/verify_network.py')                 # once the webca
   expected op exists, nothing has cook errors, the derived channels exist,
   every driven parameter evaluates to a number, and the output is not black.
   Re-run it after any change.
-- Both write to `td/build_log.txt`. CI runs them on a small stand-in for
+- **[td/render_test.py](../td/render_test.py)**: `make render` opens
+  TouchDesigner for about half a minute, runs the scene with simulated hands and
+  checks the picture. The circle and the sparks have to be where the hand is, a
+  pinch has to throw more of them, a typed colour, speed, density and mode have
+  to show, and trails have to fade to nothing. It needs a Mac, but no webcam,
+  plugin or API key. `python3 td/render_test.py some/folder` keeps the pictures.
+- The first two write to `td/build_log.txt`. CI runs them on a small stand-in for
   TouchDesigner (`tests/fake_td.py`), which checks the scripts but not the
-  picture.
+  picture, so run `make render` yourself after a change to the scene.
 
 ### Then look at it
 
-The checks cannot tell whether the scene looks right. After a change to the
-sparks or the tracking, go through this list with a hand in front of the camera:
+A simulated hand is steady and always found. After a change to the sparks or the
+tracking, go through this list with your own hand in front of the camera:
 
 - You see yourself, dimmed, behind the effect.
-- With your hand in each corner of the picture, the sparks start at the circle.
-  No wireframe box is drawn around them.
-- An open hand gives a few sparks. A pinch gives about ten times as many, which
-  fly out and fall.
-- From 1.5 metres away a pinch still sets them off, and an open hand does not.
-- `run_directive("burst mode with golden yellow sparks")` gives golden sparks,
-  three times as many, and the scene keeps moving while Claude answers.
-- "Slower" and "sparser" both show.
+- The circle stays between your thumb and fingertip, in every corner of the
+  picture.
+- From 1.5 metres away a pinch still sets off the sparks, and an open hand does
+  not.
 - The frame rate stays near 60 in burst mode at density 1 (`Alt+Y` opens the
-  performance monitor). If it does not, lower `Maxparticles`.
+  performance monitor). The scene alone manages that on an Apple M2, and the
+  plugin comes on top. If it does not, lower `Maxparticles`.
 
-When it all works, add a line to the build log and take "Not seen live yet" out
-of the README.
+When it all works, add a line to the build log and take "Not tried on a real hand
+yet" out of the README.
 
 The rest of this guide explains what each part *does* and how to build it by
 hand if you prefer to learn the tool that way. Re-read [SCOPE.md](../SCOPE.md)
@@ -359,3 +362,10 @@ file holds landmark coordinates only, no pictures.
   A pinch is measured against the size of the hand, so it reads the same from
   further away. Claude is asked on a background thread, and `director_poll`
   applies the answer. Like the entry above, this has only run on the stand-in.
+- **2026-12-27 (first render).** `td/render_test.py` runs the scene in
+  TouchDesigner with simulated hands. It showed two faults that the stand-in could
+  not. The feedback loop *added* each frame to the last, so any colour piled up
+  to white within a few frames, and typed blue drew a white circle. And in 8 bits
+  the fading stops short (0.93 of 7 rounds back to 7), which left grey smears
+  wherever a hand had been. The loop now keeps the brighter of the two, in 16-bit
+  colour.

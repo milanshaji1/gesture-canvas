@@ -345,6 +345,9 @@ def build_render():
     1280x720) - adding an aspect factor is what creates an oval."""
     dot = mk(circleTOP, 'dot', x=-200, y=-150)
     dot.par.resolutionw, dot.par.resolutionh = 1280, 720
+    # everything after this keeps the format. In 8 bits a trail never fades out:
+    # 0.93 of 7 rounds back to 7
+    set_menu(dot.par.format, 'rgba16float')
     dot.par.centerx.expr = (
         "op('calib')['xoffset'] + op('calib')['xscale']"
         "*((op('pinch_pos')['px'] or 0.5) - 0.5)"
@@ -383,7 +386,8 @@ def build_render():
     swirl.inputConnectors[0].connect(level)
     comp.inputConnectors[0].connect(dot)
     comp.inputConnectors[1].connect(swirl)
-    comp.par.operand = 'add'
+    # the brighter of the two. Adding them piles up, frame on frame, to white
+    set_menu(comp.par.operand, 'maximum')
     out.inputConnectors[0].connect(comp)
     out.viewer = True
 

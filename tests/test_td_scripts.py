@@ -1,7 +1,7 @@
 """The TouchDesigner scripts, run on the stand-in from fake_td.py.
 
-This proves the scripts run anywhere and set what they should. How the scene
-looks still takes TouchDesigner, a webcam and a person.
+This proves the scripts run anywhere and set what they should. What the scene
+draws is checked by td/render_test.py, which needs TouchDesigner.
 """
 import re
 import shutil
@@ -63,6 +63,14 @@ def test_checker_wants_a_picture(studio, brightness, failures):
     studio.build()
     studio.op("out_final").brightness = brightness
     assert studio.check()["failures"] == failures
+
+
+def test_the_trail_keeps_the_typed_colour_and_fades_to_nothing(studio):
+    """Each frame is the circle on top of a dimmer copy of the last frame. Adding
+    the two piles up towards white, and in 8 bits the dimming stops above black."""
+    studio.build()
+    assert studio.op("comp").par.operand.val == "maximum"
+    assert studio.op("dot").par.format.val == "rgba16float"
 
 
 @pytest.mark.parametrize("x", [0.05, 0.95])

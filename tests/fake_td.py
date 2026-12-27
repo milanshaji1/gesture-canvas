@@ -19,7 +19,9 @@ OPERATOR_TYPES = """
 MENUS = {  # what the scripts choose from, by parameter, as TouchDesigner has it
     "Colortype": ["constant", "random", "source", "velocity", "turb", "ageL",
                   "velocityL", "er", "eg", "eb", "ea"],
+    "format": ["useinput", "rgba8fixed", "rgba16float", "rgba32float"],
     "match": ["index", "name"],
+    "operand": ["add", "maximum", "over"],
     "orthoorigin": ["bottomleft", "center"],
     "projection": ["perspective", "ortho", "persporthoblend", "custommatrix"],
     "Shape": ["sphere", "box", "torus", "spheresurf", "boxsurf", "torussurf",
