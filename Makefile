@@ -1,4 +1,4 @@
-.PHONY: setup demo test eval try
+.PHONY: setup demo test eval try render
 
 PYTHON ?= python3
 PY := .venv/bin/python
@@ -23,3 +23,6 @@ eval:
 
 try:
 	$(PY) -m scenedirector.cli "$(TEXT)"
+
+render:
+	$(PYTHON) td/render_test.py

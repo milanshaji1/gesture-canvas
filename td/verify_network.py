@@ -20,15 +20,16 @@ _LOG = REPO / 'td' / 'build_log.txt'
 
 EXPECTED_OPS = [
     'MediaPipe', 'hand_tracking',
-    'sel_index', 'sel_thumb', 'pinch_delta', 'pinch_dist', 'pinch_on',
-    'pinch_name', 'gesture_state', 'pinch_log', 'pinch_mid', 'pinch_pos',
-    'dist_clamp', 'circle_size', 'aperture01', 'hand_on',
+    'sel_index', 'sel_thumb', 'pinch_delta', 'pinch_dist',
+    'gesture_state', 'pinch_log', 'pinch_mid', 'pinch_pos',
+    'dist_clamp', 'circle_size', 'hand_on',
     'sel_index2', 'sel_thumb2', 'pinch_mid2', 'pinch_pos2', 'hand2_on',
     'span_delta', 'span_dist', 'span_clamp', 'span_norm',
     'gesture_exec', 'gesture_name',
-    'scene_params', 'scene_mode', 'claude_director', 'calib',
+    'scene_params', 'scene_mode', 'claude_director', 'director_poll', 'calib',
     'dot', 'fb', 'decay', 'swirl', 'comp',
-    'particles', 'particles/particlesGpu', 'particles_out', 'fx', 'zoom',
+    'particles', 'particles/particlesGpu', 'particle_cam', 'particles_out',
+    'fx', 'zoom',
     'cam_bg', 'comp_final', 'out_final',
 ]
 EXPECTED_CHANNELS = {
@@ -42,8 +43,9 @@ DRIVEN_PARAMS = [
     ('dot', 'centerx'), ('dot', 'centery'),
     ('dot', 'radiusx'), ('dot', 'radiusy'),
     ('dot', 'fillcolorr'), ('decay', 'brightness1'), ('swirl', 'rotate'),
+    ('particle_cam', 'orthowidth'),
     ('particles/particlesGpu', 'Tx'), ('particles/particlesGpu', 'Birth'),
-    ('particles/particlesGpu', 'Turbmag'), ('particles/particlesGpu', 'Color1r'),
+    ('particles/particlesGpu', 'Speed'), ('particles/particlesGpu', 'Color1r'),
 ]
 
 

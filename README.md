@@ -8,6 +8,11 @@ is applied. If it fails, Claude gets one more try, and after that nothing
 changes. The scene is built in TouchDesigner. It follows your hand through a
 webcam, and a fist, an open palm or a peace sign switches its mode.
 
+![A simulated hand drags a trail of sparks across a dark picture. They thicken and turn gold after the phrase "burst mode with golden yellow sparks", then blue after "make it blue and slow".](docs/scene.gif)
+
+*Rendered in TouchDesigner. The hand is simulated and the replies are written by
+hand, so there is no webcam or API key behind this clip.*
+
 ## Try it in a minute
 
 You need Python 3.11 or later. You do not need TouchDesigner, a webcam or an
@@ -83,16 +88,21 @@ Here there is no database, so the check is a fixed schema.
 
 - **Eval set**: not run yet. `make eval` writes accuracy, cost and latency to
   `eval/results/<model>.json`. No figure appears here until it comes from there.
-- **Frame rate**: not measured yet.
-- **Pinch trigger**: on 5 July 2026 it was on in 531 of 531 video frames
+- **Frame rate**: 60 a second on an Apple M2 with simulated hands, in burst mode
+  at full density too. Not measured with the tracking plugin running.
+- **Pinch trigger**: not measured yet. Thumb and fingertip count as a pinch
+  when they are closer than 0.4 palms, which is only a starting value.
+  `scripts/score_pinch.py` sets and scores it once there is a
+  [recording](docs/TOUCHDESIGNER_BUILD_GUIDE.md#8-measuring-the-pinch-trigger).
+- **The trigger before it** went by the gap in the picture alone, which shrinks
+  as you step back. On 5 July 2026 it was on in 531 of 531 video frames
   labelled as a pinch, and in 0 of 805 frames of an open hand. These are
   frames, not pinches. The number of pinches and the distance from the camera
   were not written down, and the recording is not in the repo, so the check
   cannot be repeated. The [build log](docs/TOUCHDESIGNER_BUILD_GUIDE.md#build-log)
   gives 1,847 frames for setting the threshold and 5,934 for the check (those
   two counts, and 4,598 with no hand in view). It does not say how the two
-  relate. `scripts/score_pinch.py` will replace these figures once there is a
-  [new recording](docs/TOUCHDESIGNER_BUILD_GUIDE.md#8-measuring-the-pinch-trigger).
+  relate.
 
 ## Run the rest
 
@@ -103,16 +113,21 @@ make try TEXT="make it blue and slow"
 make eval
 ```
 
-The scene takes TouchDesigner, a webcam and a free plugin. Start with the
-[build guide](docs/TOUCHDESIGNER_BUILD_GUIDE.md).
+With TouchDesigner on a Mac, `make render` runs the scene with simulated hands
+and checks what it draws. To use your own hand you also need a webcam and a free
+plugin. Start with the [build guide](docs/TOUCHDESIGNER_BUILD_GUIDE.md).
 
 ## Decisions and limitations
 
 - **No LLM in the frame loop.** A call per gesture would lag, so Claude only
-  answers typed phrases. For now the scene does freeze while it waits for one.
-- **The sparks are not right yet.** The circle and its trails follow your hand
-  and the typed settings. The sparks have their own camera and colour, and
-  fewer of them appear when you pinch, not more.
+  answers typed phrases. It does that in the background, and the scene keeps
+  moving until the answer comes.
+- **Not tried on a real hand yet.** I last ran the scene with a webcam in July
+  2026. Since then the sparks line up with your hand, fly out when you pinch, and
+  take the colour, speed and density you type. The pinch trigger and the
+  background calls are new too. All of that passes in TouchDesigner with
+  simulated hands. How well it follows a real one is still to be seen, and there
+  is a [checklist](docs/TOUCHDESIGNER_BUILD_GUIDE.md#then-look-at-it) for it.
 - **I wrote the eval answers.** "Blue" means a blue channel of at least 0.6
   that is at least 0.25 above red and green. Changing something the phrase did
   not ask for is a fail. The rules are in `eval/phrases.jsonl`.
@@ -127,7 +142,7 @@ The scene takes TouchDesigner, a webcam and a free plugin. Start with the
 src/scenedirector/   schema, checks, Claude call, session log, recap, demo
 eval/                the 18 phrases and their scorer
 tests/               with stand-ins for the Claude API and TouchDesigner
-td/                  builds and checks the TouchDesigner network, records pinches
+td/                  builds, checks and renders the TouchDesigner network
 td_bridge/           what runs inside it: gestures each frame, typed phrases
 scripts/             scores the pinch trigger on a recording
 docs/                TouchDesigner build guide and build log

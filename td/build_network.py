@@ -18,24 +18,28 @@
 #
 #   TRACKING   MediaPipe + hand_tracking  third-party plugin (webcam -> landmarks)
 #              sel_index, sel_thumb       hand 1 fingertips (path-based selects)
-#              pinch_delta -> pinch_dist  thumb-index distance
-#              pinch_on -> pinch_name     calibrated pinch trigger -> gesture_state
-#              pinch_log                  writes each pinch to the session log
+#              pinch_delta -> pinch_dist  thumb-index distance in the picture
 #              pinch_mid -> pinch_pos     pinch midpoint 'px','py' (emitter anchor)
 #              dist_clamp -> circle_size  hand aperture -> circle radius
-#              aperture01                 hand aperture 0..1 (particle birth rate)
 #              hand_on                    1 while hand 1 is tracked, else 0
 #              sel_*2 / pinch_pos2 /      hand 2 mirror of the above
 #                hand2_on
 #              span_* -> span_norm        two-hand distance 0..1 (zooms the fx)
 #              gesture_exec/gesture_name  unit-tested landmark gesture classifier
 #                                         (open_palm/fist/peace switch the mode)
+#              gesture_state              1 while hand 1 pinches, else 0. Written
+#                                         by gesture_exec, sets how many sparks
+#              pinch_log                  writes each pinch to the session log
 #   STATE      scene_params, scene_mode   gestures AND the language director
-#              claude_director            write into the same interface
+#              claude_director            write into the same interface. Claude
+#              director_poll              answers in the background, and
+#                                         director_poll applies it when it comes
 #              calib                      position calibration (offset + scale +
 #                                         particle world mapping)
 #   RENDER     dot -> fb/decay/swirl/comp circle cursor + feedback trails
 #              particles (particlesGpu)   GPU sparks from the pinch midpoint
+#              particle_cam               looks straight at them, so that they
+#                                         are drawn where the circle is
 #              fx -> zoom                 trails+particles, two-hand span zoom
 #              cam_bg -> comp_final       composited over the dimmed live webcam
 #              out_final                  final output
@@ -58,13 +62,6 @@ HANDS_CHOP = '/project1/hand_tracking/h1/out1'
 INDEX_TIP = 'h1:index_finger_tip'
 THUMB_TIP = 'h1:thumb_tip'
 
-# Pinch calibration, from 1,847 frames recorded on 2026-07-05: 0.017-0.06 with
-# the fingers together, 0.36-0.45 with the hand open. How far the hand was from
-# the camera was not written down, and it matters: scripts/score_pinch.py sets
-# this again from a new recording. The floor rejects the no-hand case
-# (landmarks read exactly 0.0 -> distance 0).
-PINCH_FLOOR, PINCH_THRESH = 0.005, 0.11
-
 # Circle size mapping: clamp hand aperture to [pinched, open], remap to radius.
 DIST_SPAN = (0.02, 0.40)
 SIZE_SPAN = (0.015, 0.06)
@@ -78,7 +75,8 @@ SPAN_CLAMP = (0.15, 0.85)
 
 # Superseded ops from earlier iterations, removed on every build.
 LEGACY = ('hand_default', 'hand_pos', 'gesture_default', 'sel_hand',
-          'remap_hand', 'meas', 'pinch_trail', 'cal_exec')
+          'remap_hand', 'meas', 'pinch_trail', 'cal_exec', 'aperture01',
+          'pinch_on', 'pinch_name')
 
 P = op('/project1')
 
@@ -150,10 +148,15 @@ def build_state():
 
     director = mk(textDAT, 'claude_director', x=-600, y=200)
     director.text = bridge_script('td_text_dat_snippet.py')
+    poll = mk(executeDAT, 'director_poll', x=-460, y=200)
+    poll.text = ("def onFrameStart(frame):\n"
+                 "    op('/project1/claude_director').module.poll()\n")
+    poll.par.active = True
+    poll.par.framestart = True
 
-    # dot_center = offset + scale * (pinch_pos - center); wscale/wscaley map
-    # the +-0.5 screen space into particle world units. Tune while watching
-    # the composited output, then bake the values here.
+    # dot_center = offset + scale * (pinch_pos - center). Tune while watching
+    # the composited output, then bake the values here. wscale x wscaley is
+    # what the particle camera sees, in its own units. Keep the two at 16:9.
     calib = mk(constantCHOP, 'calib', x=-600, y=100)
     for i, (name, value) in enumerate(
         [('xscale', 1.0), ('xoffset', 0.0), ('yscale', 1.0), ('yoffset', 0.0),
@@ -219,8 +222,9 @@ def set_webcam(prefer='FaceTime'):
 
 @logged
 def build_tracking():
-    """Landmarks -> pinch trigger, pinch midpoint, circle size, hand presence.
-    Pure CHOPs throughout: nothing to silently fail at cook time.
+    """Landmarks -> pinch midpoint, circle size, hand presence, in pure CHOPs:
+    nothing to silently fail at cook time. Pinches and gestures take the
+    unit-tested Python in scenedirector.gestures.
 
     NOTE: TD wires only connect siblings - reaching into hand_tracking/h1/
     must use the Select CHOP's path-based `chop` parameter, not an input
@@ -236,7 +240,7 @@ def build_tracking():
     sel_t.par.channames = f'{THUMB_TIP}:x {THUMB_TIP}:y'
     sel_t.par.renameto = 'dx dy'
 
-    # thumb-index distance -> calibrated pinch trigger ('pinch' in gesture_state)
+    # thumb-index distance, for the size of the circle
     sub = mk(mathCHOP, 'pinch_delta', x=-820, y=-40)
     sub.inputConnectors[0].connect(sel_i)
     sub.inputConnectors[1].connect(sel_t)
@@ -244,16 +248,10 @@ def build_tracking():
     dist = mk(mathCHOP, 'pinch_dist', x=-700, y=-40)
     dist.inputConnectors[0].connect(sub)
     dist.par.chanop = 'len'
-    logic = mk(logicCHOP, 'pinch_on', x=-580, y=-40)
-    logic.inputConnectors[0].connect(dist)
-    logic.par.preop = 'off'
-    logic.par.convert = 'bound'  # 1 while inside [floor, thresh]
-    logic.par.boundmin, logic.par.boundmax = PINCH_FLOOR, PINCH_THRESH
-    ren = mk(renameCHOP, 'pinch_name', x=-460, y=-40)
-    ren.inputConnectors[0].connect(logic)
-    ren.par.renamefrom, ren.par.renameto = '*', 'pinch'
-    gest = mk(nullCHOP, 'gesture_state', x=-340, y=-40)
-    gest.inputConnectors[0].connect(ren)
+
+    # the pinch trigger: gesture_exec (below) writes it, pinch_log logs it
+    gest = mk(constantCHOP, 'gesture_state', x=-340, y=-40)
+    gest.par.name0, gest.par.value0 = 'pinch', 0
     plog = mk(chopexecuteDAT, 'pinch_log', x=-220, y=-40)
     plog.par.chop, plog.par.channel = 'gesture_state', 'pinch'
     plog.par.offtoon, plog.par.valuechange = True, False
@@ -284,12 +282,6 @@ def build_tracking():
     hon.inputConnectors[0].connect(sel_i)
     hon.par.convert = 'pos'
     hon.par.chanop = 'or'
-
-    # normalised hand aperture 0..1 (drives particle emission rate)
-    ap = mk(mathCHOP, 'aperture01', x=-340, y=-120)
-    ap.inputConnectors[0].connect(P.op('dist_clamp'))
-    ap.par.fromrange1, ap.par.fromrange2 = DIST_SPAN
-    ap.par.torange1, ap.par.torange2 = 0.0, 1.0
 
     # --- hand 2: second pinch midpoint + presence + two-hand span ---
     h2 = HANDS_CHOP.replace('/h1/', '/h2/')
@@ -334,7 +326,8 @@ def build_tracking():
 
     # --- gesture engine: unit-tested landmark classifier, debounced ---
     # (scenedirector.gestures.classify + GestureStabilizer; open_palm/fist/
-    # peace switch scene_mode; gesture_name is the HUD/verify surface)
+    # peace switch scene_mode; gesture_name is the HUD/verify surface). The
+    # same script writes the pinch into gesture_state
     gname = mk(textDAT, 'gesture_name', x=-340, y=-280)
     gname.text = 'none'
     gexec = mk(executeDAT, 'gesture_exec', x=-460, y=-280)
@@ -352,6 +345,9 @@ def build_render():
     1280x720) - adding an aspect factor is what creates an oval."""
     dot = mk(circleTOP, 'dot', x=-200, y=-150)
     dot.par.resolutionw, dot.par.resolutionh = 1280, 720
+    # everything after this keeps the format. In 8 bits a trail never fades out:
+    # 0.93 of 7 rounds back to 7
+    set_menu(dot.par.format, 'rgba16float')
     dot.par.centerx.expr = (
         "op('calib')['xoffset'] + op('calib')['xscale']"
         "*((op('pinch_pos')['px'] or 0.5) - 0.5)"
@@ -390,7 +386,8 @@ def build_render():
     swirl.inputConnectors[0].connect(level)
     comp.inputConnectors[0].connect(dot)
     comp.inputConnectors[1].connect(swirl)
-    comp.par.operand = 'add'
+    # the brighter of the two. Adding them piles up, frame on frame, to white
+    set_menu(comp.par.operand, 'maximum')
     out.inputConnectors[0].connect(comp)
     out.viewer = True
 
@@ -398,9 +395,9 @@ def build_render():
 @logged
 def build_particles():
     """GPU particle system (TD's stock palette component) emitting from the
-    pinch midpoint. Emission rate follows hand aperture, colour follows the
-    director palette, turbulence follows director speed. Wrapped with the
-    trails into an effect layer that the two-hand span zooms."""
+    pinch midpoint. A pinch raises the emission rate, and so do the director's
+    density and burst mode. Colour and speed are the director's too. Wrapped
+    with the trails into an effect layer that the two-hand span zooms."""
     old = P.op('particles')
     if old:
         old.destroy()
@@ -409,30 +406,57 @@ def build_particles():
     pg = wrap.op('particlesGpu')
 
     pg.par.Resolutionw, pg.par.Resolutionh = 1280, 720
-    pg.par.Maxparticles = 4000
+    # room for the most sparks at once, 19,008: 264 born per frame (see Birth),
+    # 60 frames a second, 1.2 seconds each. Speed makes no difference: at half
+    # speed they live twice as long, and half as many are born
+    pg.par.Maxparticles = 20000
     pg.par.Life, pg.par.Lifevariance = 1.2, 0.5
-    pg.par.Particlesizemin, pg.par.Particlesizemax = 2, 9
 
-    # emit from a point that mirrors the circle's (calib-corrected) position;
-    # wscale/wscaley map the +-0.5 screen space into particle world units
-    set_menu(pg.par.Shape, 'point', 'sphere')
+    # The component's own camera looks on from far away, at an angle, and shows
+    # a wireframe box. This one looks straight at wscale x wscaley units, so a
+    # spark that starts at the circle is drawn at the circle.
+    cam = mk(cameraCOMP, 'particle_cam', x=-400, y=-420)
+    cam.par.tz = 5
+    set_menu(cam.par.projection, 'ortho')
+    set_menu(cam.par.orthoorigin, 'center')
+    cam.par.orthowidth.expr = "op('/project1/calib')['wscale']"
+    pg.par.Camera = cam.path
+    pg.par.Displaybounds = False
+    # size 1 is 0.1 units, 40 of the 1280 pixels, so sparks are 4 to 16 across
+    pg.par.Particlesizemin, pg.par.Particlesizemax = 0.1, 0.4
+
+    # emit from a small ball that mirrors the circle's (calib-corrected)
+    # position; wscale/wscaley map the +-0.5 screen space into particle world
+    # units
+    set_menu(pg.par.Shape, 'sphere')
     pg.par.Tx.expr = "op('/project1/dot').par.centerx * op('/project1/calib')['wscale']"
     pg.par.Ty.expr = "op('/project1/dot').par.centery * op('/project1/calib')['wscaley']"
 
-    # birth only while a hand is tracked; more open hand = more particles
-    pg.par.Birth.expr = ("op('/project1/hand_on')[0]"
-                         " * (40 + 900 * op('/project1/aperture01')[0])")
+    # each spark flies out from the middle of the ball, at up to 0.05 * 10
+    # units a second (Initialx, y and z are 0 in the component: no push at all)
+    for axis in 'xyz':
+        setattr(pg.par, f'Radius{axis}', 0.05)
+        setattr(pg.par, f'Initial{axis}', 1)
+    pg.par.Initialmagnitude = 10
 
-    # sparks: a little initial kick, chaos from the director's speed param
-    pg.par.Initialmagnitude = 0.35
-    pg.par.Initialturbulence = 0.4
-    pg.par.Turbmag.expr = "0.5 * op('/project1/scene_params')['speed']"
+    # born per frame: none without a hand, 4 with one, 44 while it pinches. That
+    # is at density 0.5, the default; burst mode has three times as many
+    pg.par.Birth.expr = (
+        "(op('/project1/hand_on')[0] or 0)"
+        " * (4 + 40 * (op('/project1/gesture_state')['pinch'] or 0))"
+        " * 2 * op('/project1/scene_params')['density']"
+        " * (3 if op('/project1/scene_mode').text.strip() == 'burst' else 1)"
+    )
+    # the component's own clock: sparks are born, move, fall and fade by it
+    pg.par.Speed.expr = "op('/project1/scene_params')['speed']"
 
-    for chan, alpha in (('1', 1.0), ('2', 0.0)):
-        getattr(pg.par, f'Color{chan}r').expr = "op('/project1/scene_params')['r']"
-        getattr(pg.par, f'Color{chan}g').expr = "op('/project1/scene_params')['g']"
-        getattr(pg.par, f'Color{chan}b').expr = "op('/project1/scene_params')['b']"
-        setattr(pg.par, f'Color{chan}a', alpha)
+    # as it comes, the component takes colours from an input that is not wired,
+    # and draws autumn leaves, which would tint any colour
+    set_menu(pg.par.Colortype, 'constant')
+    set_menu(pg.par.Texture, 'circle')
+    for chan in 'rgb':
+        getattr(pg.par, f'Color1{chan}').expr = f"op('/project1/scene_params')['{chan}']"
+    pg.par.Color1a = 1.0
 
     # effect layer = trails + particles, zoomed by the two-hand span.
     # The particle render lives one network deep and TD wires only connect

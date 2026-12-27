@@ -4,6 +4,9 @@ Hands are built programmatically: wrist at a point, each finger either
 extended (tip far from wrist) or curled (tip folded back near the wrist).
 The same classify() that runs live in TouchDesigner is under test here.
 """
+import cmath
+import math
+
 import pytest
 
 from scenedirector.gestures import (
@@ -12,6 +15,8 @@ from scenedirector.gestures import (
     classify,
     finger_extended,
     hand_present,
+    is_pinch,
+    pinch_ratio,
 )
 
 WRIST = (0.5, 0.8)  # image space: y grows downward, fingers point up
@@ -86,6 +91,41 @@ def test_finger_extension_geometry():
 def test_second_hand_prefix():
     lm = _fix_names(synthetic_hand({'index_finger'}, prefix='h2'))
     assert classify(lm, prefix='h2') == 'point'
+
+
+OPEN = {'wrist': (0.5, 0.9), 'middle_finger_mcp': (0.5, 0.6),
+        'thumb_tip': (0.3, 0.6), 'index_finger_tip': (0.45, 0.3)}
+PINCHED = {**OPEN, 'thumb_tip': (0.42, 0.55), 'index_finger_tip': (0.44, 0.52)}
+
+
+def seen(points: dict, size: float = 1, degrees: float = 0) -> dict:
+    """The landmarks of a hand that is further away (at size 0.5, twice as far)
+    or turned. Both happen in the real picture, which is 16 wide and 9 high."""
+    lm = {}
+    for name, (x, y) in points.items():
+        spot = complex((x - 0.5) * 16 / 9, y - 0.5) * cmath.rect(size, math.radians(degrees))
+        lm[f'h1:{name}:x'], lm[f'h1:{name}:y'] = 0.5 + spot.real * 9 / 16, 0.5 + spot.imag
+    return lm
+
+
+@pytest.mark.parametrize('degrees', [0, 90])
+@pytest.mark.parametrize('size', [1, 0.5, 0.25])
+def test_pinch_is_scale_invariant(size, degrees):
+    """How far away the hand is, and which way up, makes no difference."""
+    assert not is_pinch(pinch_ratio(seen(OPEN, size, degrees)))
+    assert is_pinch(pinch_ratio(seen(PINCHED, size, degrees)))
+    assert pinch_ratio(seen(OPEN, size, degrees)) == pytest.approx(pinch_ratio(seen(OPEN)))
+
+
+def test_fingertips_that_touch_are_a_pinch():
+    assert is_pinch(pinch_ratio(seen({**PINCHED, 'thumb_tip': PINCHED['index_finger_tip']})))
+
+
+@pytest.mark.parametrize('landmarks', [
+    {}, dict.fromkeys(seen(PINCHED), 0.0), hand({'index_finger'}),
+], ids=['no channels', 'all zero', 'no thumb'])
+def test_no_pinch_without_the_landmarks(landmarks):
+    assert not is_pinch(pinch_ratio(landmarks))
 
 
 class TestStabilizer:

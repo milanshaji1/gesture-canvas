@@ -6,21 +6,33 @@ are, then reads what the parameters that use them evaluate to.
 """
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 OPERATOR_TYPES = """
-    chopexecuteDAT circleTOP compositeTOP constantCHOP executeDAT feedbackTOP
-    levelTOP limitCHOP logicCHOP mathCHOP nullCHOP nullTOP renameCHOP
-    selectCHOP selectTOP textDAT transformTOP
+    cameraCOMP chopexecuteDAT circleTOP compositeTOP constantCHOP executeDAT
+    feedbackTOP levelTOP limitCHOP logicCHOP mathCHOP nullCHOP nullTOP
+    renameCHOP selectCHOP selectTOP textDAT transformTOP
 """.split()
 
 MENUS = {  # what the scripts choose from, by parameter, as TouchDesigner has it
+    "Colortype": ["constant", "random", "source", "velocity", "turb", "ageL",
+                  "velocityL", "er", "eg", "eb", "ea"],
+    "format": ["useinput", "rgba8fixed", "rgba16float", "rgba32float"],
     "match": ["index", "name"],
+    "operand": ["add", "maximum", "over"],
+    "orthoorigin": ["bottomleft", "center"],
+    "projection": ["perspective", "ortho", "persporthoblend", "custommatrix"],
     "Shape": ["sphere", "box", "torus", "spheresurf", "boxsurf", "torussurf",
               "rectangle", "circle", "disc", "line"],
+    "Texture": ["square", "circle", "snow", "leaf", "char", "custom"],
     "Webcam": ["FaceTime HD Camera"],
 }
+
+# How the particle component comes, for the settings that get in the way.
+PARTICLES = {"Camera": "./camera", "Colortype": "source", "Displaybounds": True,
+             "Speed": 1, "Texture": "leaf"}
 
 
 class Par:
@@ -62,6 +74,15 @@ class Channel(float):
         return channel
 
 
+class Input:
+    """One input of an operator, and what is wired to it."""
+
+    source: Op | None = None
+
+    def connect(self, source: Op):
+        self.source = source
+
+
 class Op:
     """An operator. A component is an operator that has children."""
 
@@ -72,16 +93,17 @@ class Op:
         self.text = ""
         self.channels: dict[str, float] = {}
         self.width, self.height, self.brightness = 1280, 720, 0.5
-        self.inputConnectors = [SimpleNamespace(connect=lambda source: None)] * 3
-        self.outputConnectors = [
-            SimpleNamespace(outOP=SimpleNamespace(name="hands"), connect=lambda target: None)
-        ]
+        self.inputConnectors = [Input() for _ in range(3)]
+        self.outputConnectors = [SimpleNamespace(
+            outOP=SimpleNamespace(name="hands"), connect=lambda target: target.connect(self))]
 
     @property
     def path(self) -> str:
         return f"{self.parent.path}/{self.name}" if self.parent else ""
 
     def op(self, path: str) -> Op | None:
+        if threading.current_thread() is not threading.main_thread():
+            raise RuntimeError("only the main thread may use TouchDesigner's operators")
         node = self.td.root if path.startswith("/") else self
         for name in path.strip("/").split("/"):
             node = next((child for child in node.children if child.name == name), None)
@@ -101,10 +123,15 @@ class Op:
             raise FileNotFoundError(path)
         component = self.create("COMP", Path(path).stem)
         # everything the scripts look for inside the three real components
-        component.create("COMP", "particlesGpu")
+        sparks = component.create("COMP", "particlesGpu")
+        for name, value in PARTICLES.items():
+            setattr(sparks.par, name, value)
         component.create("nullTOP", "video")
         component.create("COMP", "h1").create("nullCHOP", "out1")
         return component
+
+    def pars(self) -> list[Par]:
+        return [par for par in vars(self.par).values() if isinstance(par, Par)]
 
     def errors(self) -> str:
         return ""

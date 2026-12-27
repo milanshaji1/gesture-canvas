@@ -28,9 +28,32 @@ runpy.run_path(clone + '/td/verify_network.py')                 # once the webca
   expected op exists, nothing has cook errors, the derived channels exist,
   every driven parameter evaluates to a number, and the output is not black.
   Re-run it after any change.
-- Both write to `td/build_log.txt`. CI runs them on a small stand-in for
+- **[td/render_test.py](../td/render_test.py)**: `make render` opens
+  TouchDesigner for about half a minute, runs the scene with simulated hands and
+  checks the picture. The circle and the sparks have to be where the hand is, a
+  pinch has to throw more of them, a typed colour, speed, density and mode have
+  to show, and trails have to fade to nothing. It needs a Mac, but no webcam,
+  plugin or API key. `python3 td/render_test.py some/folder` keeps the pictures.
+- The first two write to `td/build_log.txt`. CI runs them on a small stand-in for
   TouchDesigner (`tests/fake_td.py`), which checks the scripts but not the
+  picture, so run `make render` yourself after a change to the scene.
+
+### Then look at it
+
+A simulated hand is steady and always found. After a change to the sparks or the
+tracking, go through this list with your own hand in front of the camera:
+
+- You see yourself, dimmed, behind the effect.
+- The circle stays between your thumb and fingertip, in every corner of the
   picture.
+- From 1.5 metres away a pinch still sets off the sparks, and an open hand does
+  not.
+- The frame rate stays near 60 in burst mode at density 1 (`Alt+Y` opens the
+  performance monitor). The scene alone manages that on an Apple M2, and the
+  plugin comes on top. If it does not, lower `Maxparticles`.
+
+When it all works, add a line to the build log and take "Not tried on a real hand
+yet" out of the README.
 
 The rest of this guide explains what each part *does* and how to build it by
 hand if you prefer to learn the tool that way. Re-read [SCOPE.md](../SCOPE.md)
@@ -121,7 +144,10 @@ tutorial cover exactly this wiring on camera.
    which ships this pre-built.
 2. **Logic CHOP** after it: "Off When Outside Bounds", bound set so the
    channel goes 1 when distance < ~0.05. Tune the threshold live while
-   pinching, watching the channel.
+   pinching, watching the channel. A fixed distance only suits one spot: step
+   back and the whole hand looks smaller, until an open one passes for a pinch.
+   The build script measures the gap in palms instead (`pinch_ratio` in
+   `src/scenedirector/gestures.py`).
 3. Make the pinch *do* something visible and dumb: reference the logic
    channel in the Circle's color (`1 - op('logic1')['chan1']*0.8` in the
    green/blue fields → flashes red on pinch). Resist making it pretty.
@@ -173,6 +199,9 @@ works**, because it isolates "Claude problems" from "TD problems."
 
 1. Create a **Text DAT**, rename to `claude_director`, paste in the contents
    of [`td_bridge/td_text_dat_snippet.py`](../td_bridge/td_text_dat_snippet.py).
+   Then create an **Execute DAT**, rename to `director_poll`, switch on **Frame
+   Start**, and have its `onFrameStart` call
+   `op('claude_director').module.poll()`. That is what applies the answer.
    (The build script does this step for you.)
 2. The script finds the repo from where the project is saved, so save it in
    `td/` first, or set `REPO` at the top. Edit the two `op()` paths if your
@@ -180,9 +209,10 @@ works**, because it isolates "Claude problems" from "TD problems."
 3. Right-click the DAT → **Run Script** (compiles the module). Then open the
    **Textport** (`Alt+T`) and run:
    `op('claude_director').module.run_directive("make it blue and slow")`
-4. Expected: 1-2s pause, then `applied: {...}` in the textport and the scene
-   turns blue and slows, because the snippet wrote into `scene_params`,
-   which your network already references.
+4. Expected: the scene keeps moving, and a second or two later the textport
+   shows `applied: {...}` and the scene turns blue and slows, because the
+   snippet wrote into `scene_params`, which your network already references.
+   Until then a second phrase gets `still waiting for the answer to: ...`.
 5. Prove the gate on camera-able ground: run
    `op('claude_director').module.run_directive("write me a haiku")`
    → `refused: ...`, scene untouched.
@@ -240,10 +270,11 @@ file holds landmark coordinates only, no pictures.
    share a clip time) and record it again.
 4. Record session `b` the same way, on another day and in other light if you can.
 5. Run `.venv/bin/python scripts/score_pinch.py`.
-6. Put the threshold it prints into `PINCH_THRESH` in `td/build_network.py`.
-   Replace the pinch figures in the README with the table it prints, in a code
-   block. Commit the CSV. From then on CI fails if the README and the
-   recording disagree.
+6. Put the threshold it prints into `PINCH_BELOW` in
+   `src/scenedirector/gestures.py`, and restart TouchDesigner. Replace the
+   pinch figures in the README with the table it prints, in a code block.
+   Commit the CSV. From then on CI fails if the code or the README disagrees
+   with the recording.
 
 ## 9. Recording checklist
 
@@ -325,3 +356,16 @@ file holds landmark coordinates only, no pictures.
   themselves, a failed build is not saved, the checker looks at the picture,
   and `pinch_log` writes pinches to the session log. So far this has run on the
   stand-in in `tests/fake_td.py`, not in TouchDesigner.
+- **2026-12-27 (what the scene does).** The sparks get a camera of their own,
+  which looks straight at them, so they start where the circle is. A pinch
+  throws sparks, and a typed colour, speed, density or mode now reaches them.
+  A pinch is measured against the size of the hand, so it reads the same from
+  further away. Claude is asked on a background thread, and `director_poll`
+  applies the answer. Like the entry above, this has only run on the stand-in.
+- **2026-12-27 (first render).** `td/render_test.py` runs the scene in
+  TouchDesigner with simulated hands. It showed two faults that the stand-in could
+  not. The feedback loop *added* each frame to the last, so any colour piled up
+  to white within a few frames, and typed blue drew a white circle. And in 8 bits
+  the fading stops short (0.93 of 7 rounds back to 7), which left grey smears
+  wherever a hand had been. The loop now keeps the brighter of the two, in 16-bit
+  colour.

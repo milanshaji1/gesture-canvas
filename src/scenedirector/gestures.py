@@ -16,6 +16,9 @@ Gestures:
     peace       index + middle only
     unknown     anything else (hand present but no clean match)
     no_hand     landmarks absent/zeroed
+
+A pinch is measured apart from these, by pinch_ratio, and any of them can come
+with one.
 """
 from __future__ import annotations
 
@@ -34,10 +37,15 @@ FINGERS = {
 # past) the wrist, so the margin mostly guards against tracking jitter.
 EXTENDED_MARGIN = 1.15
 
+# Thumb and fingertip are pinched when they are closer than this many palms.
+# It is a starting value, not a measured one. scripts/score_pinch.py sets it
+# from a recording.
+PINCH_BELOW = 0.4
 
-def _dist(landmarks: dict, prefix: str, a: str, b: str) -> float:
+
+def _dist(landmarks: dict, prefix: str, a: str, b: str, aspect: float = 1.0) -> float:
     return math.hypot(
-        landmarks[f'{prefix}:{a}:x'] - landmarks[f'{prefix}:{b}:x'],
+        (landmarks[f'{prefix}:{a}:x'] - landmarks[f'{prefix}:{b}:x']) * aspect,
         landmarks[f'{prefix}:{a}:y'] - landmarks[f'{prefix}:{b}:y'],
     )
 
@@ -49,6 +57,25 @@ def hand_present(landmarks: dict, prefix: str = 'h1') -> bool:
                 + abs(landmarks[f'{prefix}:wrist:y'])) > 1e-4
     except KeyError:
         return False
+
+
+def pinch_ratio(landmarks: dict, prefix: str = 'h1') -> float | None:
+    """The gap between thumb tip and index fingertip, in palms (wrist to middle
+    knuckle). Further from the camera both look smaller, and the ratio stays the
+    same. None if there is no hand to measure."""
+    if not hand_present(landmarks, prefix):
+        return None
+    try:
+        # x runs over the 16 of a 16:9 picture and y over the 9
+        gap, palm = (_dist(landmarks, prefix, a, b, aspect=16 / 9) for a, b in (
+            ('thumb_tip', 'index_finger_tip'), ('wrist', 'middle_finger_mcp')))
+        return gap / palm
+    except (KeyError, ZeroDivisionError):
+        return None
+
+
+def is_pinch(ratio: float | None, below: float = PINCH_BELOW) -> bool:
+    return ratio is not None and ratio < below
 
 
 def finger_extended(landmarks: dict, finger: str, prefix: str = 'h1') -> bool:
